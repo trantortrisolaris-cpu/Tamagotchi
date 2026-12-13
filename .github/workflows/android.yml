@@ -57,12 +57,12 @@ jobs:
           ./gradlew assembleDebug --no-daemon
 
       - name: Renombrar APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk PixiPet.apk
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk Mascotin.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: PixiPet-apk
-          path: PixiPet.apk
+          name: Mascotin-apk
+          path: Mascotin.apk
 
       - name: Publicar release "latest" (rama main)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -70,13 +70,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest --cleanup-tag -y || true
-          gh release create latest PixiPet.apk \
+          gh release create latest Mascotin.apk \
             --target "$GITHUB_SHA" --prerelease \
-            --title "PixiPet (última versión)" \
+            --title "Mascotin (última versión)" \
             --notes "APK generado automáticamente desde el commit $GITHUB_SHA. Descárgalo desde el móvil e instálalo."
 
       - name: Publicar release de versión (tags v*)
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" PixiPet.apk --title "PixiPet $GITHUB_REF_NAME" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" Mascotin.apk --title "Mascotin $GITHUB_REF_NAME" --generate-notes

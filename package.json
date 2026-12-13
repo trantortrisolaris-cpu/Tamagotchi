@@ -1,8 +1,8 @@
 {
-  "name": "pixipet",
+  "name": "mascotin",
   "version": "1.0.0",
   "private": true,
-  "description": "PixiPet: mascota virtual de criaturas elementales (estilo tamagotchi)",
+  "description": "Mascotín: mascota virtual estilo tamagotchi con animales reales",
   "scripts": {
     "serve": "npx --yes http-server www -p 8080 -c-1",
     "cap:add": "cap add android",

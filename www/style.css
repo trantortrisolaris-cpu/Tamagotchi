@@ -31,7 +31,6 @@ header { display: flex; justify-content: space-between; align-items: center; }
 }
 #scene {
   display: block; width: 100%; aspect-ratio: 4 / 3;
-  image-rendering: pixelated; image-rendering: crisp-edges;
   border-radius: 12px; background: #9fd8ff;
   touch-action: manipulation;
 }
@@ -56,6 +55,15 @@ header { display: flex; justify-content: space-between; align-items: center; }
 
 #panels { margin-top: auto; }
 .panel { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+#p-actions { grid-template-columns: repeat(4, 1fr); }
+#p-actions .act { font-size: .78rem; padding: 8px 2px; }
+#p-actions .act span { font-size: 1.45rem; }
+#p-walk { grid-template-columns: 1fr 1fr; }
+.walk-stat { background: rgba(255,255,255,.1); border-radius: 14px; padding: 8px; text-align: center; display: flex; flex-direction: column; }
+.walk-stat b { font-size: 1.7rem; }
+.walk-stat small { opacity: .75; font-size: .72rem; }
+.bar.goal { grid-column: 1 / -1; flex: none; height: 14px; }
+.bar.goal > div { background: linear-gradient(90deg, #ffb703, #4cd480); }
 .panel.hidden, .hidden { display: none !important; }
 .act {
   background: #fff; color: #2b1d4e; border: 0; border-radius: 16px;
@@ -104,13 +112,13 @@ header { display: flex; justify-content: space-between; align-items: center; }
 .card button.danger { background: #ffdddd; color: #b0202a; }
 .help ul { text-align: left; padding-left: 18px; margin: 0; font-size: .9rem; line-height: 1.45; }
 
-#eggChoices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.egg-opt {
+#animalChoices { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; max-height: 46vh; overflow-y: auto; padding: 2px; }
+.animal-opt { min-width: 0;
   background: #f3effd; border: 3px solid transparent; border-radius: 16px; padding: 6px;
-  display: flex; flex-direction: column; align-items: center; font-weight: 700; font-size: .8rem;
+  display: flex; flex-direction: column; align-items: center; font-weight: 700; font-size: .64rem; color: #2b1d4e; padding: 4px 1px; overflow: hidden; white-space: nowrap;
 }
-.egg-opt.sel { border-color: #6a3fd1; background: #e4dafc; }
-.egg-opt canvas { width: 64px; height: 64px; image-rendering: pixelated; }
+.animal-opt.sel { border-color: #6a3fd1; background: #e4dafc; }
+.animal-opt canvas { width: 56px; height: 56px; }
 .name-lbl { display: flex; flex-direction: column; gap: 4px; font-weight: 700; font-size: .85rem; text-align: left; }
 .name-lbl input { padding: 10px; border-radius: 12px; border: 2px solid #d9d0f5; font-size: 1rem; }
 #menuInfo { font-size: .9rem; line-height: 1.5; }
