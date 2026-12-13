@@ -64,6 +64,41 @@ function line(x0, y0, x1, y1, c, lw) { path(() => { g.moveTo(x0, y0); g.lineTo(x
 function clipEllipse(x, y, rx, ry, fn) { g.save(); g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, TAU); g.clip(); fn(); g.restore(); }
 const has = (P, m) => !!(P.marks && P.marks.includes(m));
 
+/* ---------- Estilo animación clásica: tinta + sombreado de celuloide ---------- */
+const INK = '#2b1a10';
+const SMOOTH = ['frances', 'bulldog', 'carlino', 'dalmata', 'boxer', 'doberman', 'galgo', 'rottweiler'];
+for (const P of Object.values(BREEDS)) P.line = INK;
+function rgbOf(hex) { const n = parseInt(hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+function shadeColor(hex, k) { const [r, gg, b] = rgbOf(hex); return `rgb(${Math.round(r * k)},${Math.round(gg * k)},${Math.round(b * k)})`; }
+function isDark(hex) { const [r, gg, b] = rgbOf(hex); return 0.3 * r + 0.59 * gg + 0.11 * b < 90; }
+// sombra de borde nítido abajo-derecha + brillo arriba-izquierda, recortado a la elipse
+function celShade(x, y, rx, ry, rot = 0, k = 0.22) {
+  g.save(); g.beginPath(); g.ellipse(x, y, rx, ry, rot, 0, TAU); g.clip();
+  E(x + rx * 0.42, y + ry * 0.52, rx * 1.05, ry * 0.9, `rgba(70,35,15,${k})`, rot);
+  E(x - rx * 0.38, y - ry * 0.48, rx * 0.32, ry * 0.17, 'rgba(255,250,235,0.38)', rot - 0.6);
+  g.restore();
+}
+function cel(x, y, rx, ry, base, lw, rot = 0) {
+  E(x, y, rx, ry, base, rot);
+  celShade(x, y, rx, ry, rot);
+  if (lw) E(x, y, rx, ry, null, rot, INK, lw);
+}
+// mechones de pelo (detrás de la cabeza: sólo asoman las puntas)
+function drawTufts(id, P, hx, hy, R, hw, hh, stage) {
+  const c = P.base, lw = R * 0.05;
+  const tuft = (a1, a2, out, s) => {
+    const p1x = hx + s * Math.cos(a1) * hw * 0.92, p1y = hy + Math.sin(a1) * hh * 0.92;
+    const p2x = hx + s * Math.cos(a2) * hw * 0.92, p2y = hy + Math.sin(a2) * hh * 0.92;
+    const am = (a1 + a2) / 2 + 0.12;
+    const tx = hx + s * Math.cos(am) * hw * out, ty = hy + Math.sin(am) * hh * out;
+    path(() => { g.moveTo(p1x, p1y); g.quadraticCurveTo((p1x + tx) / 2 + s * R * 0.02, (p1y + ty) / 2 - R * 0.04, tx, ty); g.quadraticCurveTo((p2x + tx) / 2, (p2y + ty) / 2, p2x, p2y); g.closePath(); }, c, INK, lw);
+  };
+  if (!SMOOTH.includes(id)) for (const s of [-1, 1]) { tuft(0.05 * Math.PI, 0.2 * Math.PI, 1.2, s); tuft(0.18 * Math.PI, 0.33 * Math.PI, 1.16, s); }
+  if (stage <= 2 && !has(P, 'topknot')) {
+    path(() => { g.moveTo(hx - R * 0.16, hy - hh * 0.9); g.quadraticCurveTo(hx - R * 0.05, hy - hh * 1.25, hx + R * 0.12, hy - hh * 1.3); g.quadraticCurveTo(hx + R * 0.02, hy - hh * 1.12, hx + R * 0.14, hy - hh * 0.92); g.closePath(); }, c, INK, lw);
+  }
+}
+
 // manchas fijas para el dálmata (coordenadas relativas)
 const SPOTS_HEAD = [[-0.55, -0.45, 0.1], [0.5, -0.6, 0.08], [0.7, 0.05, 0.07], [-0.75, 0.2, 0.06], [0.05, -0.75, 0.07], [-0.2, 0.62, 0.05]];
 const SPOTS_BODY = [[-0.6, -0.3, 0.1], [0.55, -0.1, 0.09], [-0.2, 0.4, 0.07], [0.35, 0.55, 0.08], [0.8, 0.4, 0.06], [-0.75, 0.35, 0.07], [0.1, -0.55, 0.06]];
@@ -110,7 +145,7 @@ function drawEars(P, hx, hy, R, mood, t, front) {
         const long = P.ears === 'long';
         const rot = s * (sad ? 0.12 : long ? 0.18 : 0.38) + s * flap;
         const ex = hx + s * R * (long ? 0.9 : 0.86), ey = hy + R * (long ? 0.28 : 0.08);
-        E(ex, ey, R * 0.3, R * (long ? 0.78 : 0.6) * sz, radial(ex, ey - R * 0.3, R * 0.6, ec, ec), rot, P.line, R * 0.04);
+        cel(ex, ey, R * 0.3, R * (long ? 0.78 : 0.6) * sz, ec, R * 0.05, rot);
         if (P.earSpots) { E(ex, ey - R * 0.15, R * 0.08, R * 0.08, P.spot); E(ex - s * R * 0.05, ey + R * 0.25, R * 0.06, R * 0.06, P.spot); }
         break;
       }
@@ -177,70 +212,86 @@ function drawTail(P, x, baseY, bw, bh, bodyCy, R, side, mood, t) {
   }
 }
 
-/* ---------- Ojos ---------- */
+/* ---------- Ojos (estilo clásico: iris, brillo, párpado y cejas) ---------- */
 function drawEyes(P, hx, hy, R, mood, t, stage, fo, sadness) {
-  const big = (stage <= 1 ? 1.18 : 1) * (P.eyeScale || 1);
-  const erx = R * 0.13 * big, ery = R * 0.17 * big;
+  const big = (stage <= 1 ? 1.15 : 1) * (P.eyeScale || 1);
+  const ew = R * 0.14 * big, eh = R * 0.19 * big;
   const blink = mood === 'normal' && (t % 4.2) < 0.13;
-  const dark = '#2b1d1a';
-  const lightLines = ['#2a2423', '#2b2b30'].includes(P.base) && !has(P, 'blaze');
+  const iris = P.iris || '#7a4a1e';
+  const faceDark = isDark(P.base) && !has(P, 'blaze');
+  const ink = has(P, 'mask') || faceDark ? '#120a05' : INK;
+  const browC = stage === 4 ? '#f4f1ea' : (faceDark ? (P.tan || '#d9c3a5') : shadeColor(P.base, 0.5));
   for (const s of [-1, 1]) {
-    const ex = hx + fo + s * R * 0.37, ey = hy + R * 0.02;
-    const lc = has(P, 'mask') || lightLines ? '#ffffff' : dark;
+    const ex = hx + fo + s * R * 0.36, ey = hy + R * 0.0;
+    const inner = ex - s * ew * 1.05, outer = ex + s * ew * 1.05;
+    // cejas
+    let bi = ey - eh * 1.55, bo = ey - eh * 1.45, bm = -R * 0.07;
+    if (mood === 'happy') { bi -= R * 0.07; bo -= R * 0.05; bm = -R * 0.09; }
+    else if (mood === 'sad' || mood === 'sick') { bi -= R * 0.08; bo += R * 0.05; bm = -R * 0.02; }
+    path(() => { g.moveTo(outer, bo); g.quadraticCurveTo(ex, (bi + bo) / 2 + bm, inner, bi); }, null, browC, R * (stage === 4 ? 0.085 : 0.065));
     if (mood === 'sleep' || blink) {
-      path(() => g.arc(ex, ey - ery * 0.3, erx, 0.15 * Math.PI, 0.85 * Math.PI), null, lc, R * 0.055);
+      path(() => g.ellipse(ex, ey, ew, eh * 0.55, 0, 0.1 * Math.PI, 0.9 * Math.PI), null, ink, R * 0.055);
+      line(outer, ey + eh * 0.12, outer + s * R * 0.06, ey + eh * 0.05, ink, R * 0.04);
     } else if (mood === 'happy') {
-      path(() => g.arc(ex, ey + ery * 0.35, erx * 1.05, 1.15 * Math.PI, 1.85 * Math.PI), null, lc, R * 0.065);
-    } else if (mood === 'sick') {
-      path(() => g.arc(ex, ey, erx * 0.9, 0, TAU * 0.75), null, lc, R * 0.045);
-      E(ex, ey, erx * 0.25, erx * 0.25, lc);
+      path(() => g.ellipse(ex, ey + eh * 0.35, ew * 1.05, eh * 0.75, 0, 1.08 * Math.PI, 1.92 * Math.PI), null, ink, R * 0.065);
+      line(outer, ey + eh * 0.1, outer + s * R * 0.07, ey - eh * 0.2, ink, R * 0.04);
     } else {
-      E(ex, ey, erx * 1.12, ery * 1.1, '#ffffff');
-      if (P.iris) { E(ex, ey, erx, ery, P.iris); E(ex, ey, erx * 0.55, ery * 0.55, dark); }
-      else E(ex, ey, erx, ery, dark);
-      E(ex - erx * 0.32, ey - ery * 0.38, erx * 0.38, erx * 0.38, '#ffffff');
-      E(ex + erx * 0.35, ey + ery * 0.35, erx * 0.17, erx * 0.17, '#ffffff');
-      if (mood === 'sad') {
-        line(ex - s * erx * 1.1, ey - ery * 1.25, ex + s * erx * 0.9, ey - ery * 1.7, lc, R * 0.045);
-        if (sadness) E(ex + s * erx * 0.2, ey + ery * 1.5 + ((t * 30) % 8), erx * 0.28, erx * 0.4, '#7cc6fb');
-      }
+      E(ex, ey, ew, eh, '#fffdf7', 0, ink, R * 0.03);
+      const ix = ex - s * ew * 0.12 + fo * 0.25, iy = ey + eh * 0.12;
+      g.save(); g.beginPath(); g.ellipse(ex, ey, ew, eh, 0, 0, TAU); g.clip();
+      E(ix, iy, ew * 0.74, eh * 0.74, iris);
+      E(ix, iy + eh * 0.2, ew * 0.74, eh * 0.4, 'rgba(0,0,0,0.18)');
+      E(ix, iy, ew * 0.44, eh * 0.46, '#120a05');
+      if (mood === 'sick') { g.fillStyle = shadeColor(P.base, 0.9); g.fillRect(ex - ew * 1.2, ey - eh * 1.2, ew * 2.4, eh * 1.15); }
+      g.restore();
+      E(ix - ew * 0.28, iy - eh * 0.3, ew * 0.24, ew * 0.24, '#ffffff');
+      E(ix + ew * 0.22, iy + eh * 0.25, ew * 0.1, ew * 0.1, '#ffffff');
+      // párpado superior marcado + pestaña exterior
+      path(() => g.ellipse(ex, ey + (mood === 'sick' ? eh * 0.05 : 0), ew * 1.03, eh * (mood === 'sick' ? 0.1 : 1.03), 0, 1.08 * Math.PI, 1.92 * Math.PI), null, ink, R * 0.065);
+      line(outer - s * R * 0.01, ey - eh * 0.55, outer + s * R * 0.07, ey - eh * 0.85, ink, R * 0.04);
+      if (mood === 'sad' && sadness) E(ex + s * ew * 0.2, ey + eh * 1.4 + ((t * 30) % 8), ew * 0.22, ew * 0.32, '#8fd0ff', 0, '#4a90c2', R * 0.015);
     }
-    if (stage === 4) {
-      line(ex - R * 0.14, ey - R * 0.3, ex + R * 0.14, ey - R * 0.27 - s * R * 0.02, '#ffffff', R * 0.07);
-      E(ex, ey, R * 0.21, R * 0.21, 'rgba(255,255,255,0.12)', 0, '#3b3b3b', R * 0.035);
-    }
+    if (stage === 4) E(ex, ey, R * 0.22, R * 0.22, 'rgba(255,255,255,0.12)', 0, '#3b2a1c', R * 0.035);
   }
-  if (stage === 4) line(hx + fo - R * 0.16, hy + R * 0.02, hx + fo + R * 0.16, hy + R * 0.02, '#3b3b3b', R * 0.035);
-  for (const s of [-1, 1]) E(hx + fo + s * R * 0.6, hy + R * 0.3, R * 0.14, R * 0.08, 'rgba(255,110,140,0.32)');
+  if (stage === 4) line(hx + fo - R * 0.14, hy, hx + fo + R * 0.14, hy, '#3b2a1c', R * 0.035);
+  for (const s of [-1, 1]) E(hx + fo + s * R * 0.6, hy + R * 0.32, R * 0.13, R * 0.07, 'rgba(225,95,95,0.22)');
 }
 
-/* ---------- Hocico ---------- */
+/* ---------- Hocico (nariz brillante y sonrisa curvada) ---------- */
 function drawMuzzle(P, mx, my, R, mood, eating, t, stage) {
   const open = eating ? Math.sin(t * 18) > 0 : mood === 'happy';
-  const lineC = ['#2a2423', '#2b2b30'].includes(P.snout) || P.snout === '#2b211c' ? '#ffffff' : '#4a2a22';
-  const type = P.muzzle || 'normal';
   const snoutC = P.snout || P.light;
-  let noseY, mouthY, nrx, nry;
-  if (type === 'long') { E(mx, my + R * 0.1, R * 0.3, R * 0.32, snoutC); noseY = my - R * 0.06; mouthY = my + R * 0.24; nrx = 0.13; nry = 0.09; }
-  else if (type === 'flat') { E(mx, my + R * 0.02, R * 0.38, R * 0.22, snoutC); noseY = my - R * 0.1; mouthY = my + R * 0.08; nrx = 0.16; nry = 0.09; }
-  else if (type === 'short') { E(mx, my + R * 0.02, R * 0.25, R * 0.18, snoutC); noseY = my - R * 0.07; mouthY = my + R * 0.05; nrx = 0.1; nry = 0.07; }
-  else { E(mx, my + R * 0.04, R * 0.33, R * 0.24, snoutC); noseY = my - R * 0.08; mouthY = my + R * 0.07; nrx = 0.13; nry = 0.09; }
+  const lineC = isDark(snoutC) ? '#f2e6d8' : INK;
+  const type = P.muzzle || 'normal';
+  let sy, srx, sry, noseY, mouthY, nw, nh;
+  if (type === 'long') { sy = my + R * 0.1; srx = 0.3; sry = 0.32; noseY = my - R * 0.06; mouthY = my + R * 0.22; nw = 0.14; nh = 0.09; }
+  else if (type === 'flat') { sy = my + R * 0.02; srx = 0.38; sry = 0.22; noseY = my - R * 0.1; mouthY = my + R * 0.07; nw = 0.17; nh = 0.09; }
+  else if (type === 'short') { sy = my + R * 0.02; srx = 0.25; sry = 0.18; noseY = my - R * 0.07; mouthY = my + R * 0.05; nw = 0.11; nh = 0.07; }
+  else { sy = my + R * 0.04; srx = 0.33; sry = 0.24; noseY = my - R * 0.08; mouthY = my + R * 0.07; nw = 0.14; nh = 0.09; }
+  E(mx, sy, R * srx, R * sry, snoutC);
+  celShade(mx, sy, R * srx, R * sry, 0, 0.14);
   if (stage === 4) E(mx, my + R * 0.1, R * 0.3, R * 0.18, 'rgba(255,255,255,0.35)');
-  if (type === 'flat') for (const s of [-1, 1]) path(() => g.arc(mx + s * R * 0.14, noseY - R * 0.06, R * 0.12, 1.2 * Math.PI, 1.8 * Math.PI), null, 'rgba(60,40,30,0.35)', R * 0.03);
-  E(mx, noseY, R * nrx, R * nry, radial(mx, noseY, R * nrx, '#5a4040', '#1d1414'));
-  E(mx - R * nrx * 0.3, noseY - R * nry * 0.3, R * nrx * 0.3, R * nry * 0.28, 'rgba(255,255,255,0.7)');
-  line(mx, noseY + R * nry, mx, mouthY, lineC, R * 0.045);
+  if (type === 'flat') for (const s of [-1, 1]) path(() => g.arc(mx + s * R * 0.14, noseY - R * 0.06, R * 0.12, 1.2 * Math.PI, 1.8 * Math.PI), null, 'rgba(60,30,15,0.4)', R * 0.03);
+  // boca
   if (open) {
-    path(() => { g.moveTo(mx - R * 0.14, mouthY); g.quadraticCurveTo(mx, mouthY + R * 0.26, mx + R * 0.14, mouthY); g.closePath(); }, '#8a2b36');
-    E(mx, mouthY + R * 0.17, R * 0.08, R * 0.1, '#ff8fa0', 0, '#d9667a', R * 0.02);
-    line(mx, mouthY + R * 0.1, mx, mouthY + R * 0.22, '#d9667a', R * 0.02);
+    const w = R * 0.2, d = R * 0.3;
+    path(() => { g.moveTo(mx - w, mouthY - R * 0.02); g.quadraticCurveTo(mx, mouthY + R * 0.04, mx + w, mouthY - R * 0.02); g.quadraticCurveTo(mx + w * 0.8, mouthY + d, mx, mouthY + d); g.quadraticCurveTo(mx - w * 0.8, mouthY + d, mx - w, mouthY - R * 0.02); g.closePath(); }, '#5a1620', INK, R * 0.04);
+    g.save(); path(() => { g.moveTo(mx - w, mouthY - R * 0.02); g.quadraticCurveTo(mx, mouthY + R * 0.04, mx + w, mouthY - R * 0.02); g.quadraticCurveTo(mx + w * 0.8, mouthY + d, mx, mouthY + d); g.quadraticCurveTo(mx - w * 0.8, mouthY + d, mx - w, mouthY - R * 0.02); g.closePath(); }); g.clip();
+    E(mx, mouthY + d * 0.95, w * 0.75, d * 0.5, '#ff8a9a'); line(mx, mouthY + d * 0.6, mx, mouthY + d, '#d9536a', R * 0.025);
+    g.restore();
+    for (const s of [-1, 1]) path(() => g.arc(mx + s * (w + R * 0.02), mouthY - R * 0.05, R * 0.04, s > 0 ? 0.6 * Math.PI : 0.4 * Math.PI, s > 0 ? 1.3 * Math.PI : -0.3 * Math.PI, s < 0), null, lineC, R * 0.035);
   } else if (mood === 'sad' || mood === 'sick') {
-    path(() => g.arc(mx, mouthY + R * 0.13, R * 0.1, 1.15 * Math.PI, 1.85 * Math.PI), null, lineC, R * 0.045);
+    line(mx, noseY + R * nh, mx, mouthY, lineC, R * 0.04);
+    path(() => { g.moveTo(mx - R * 0.17, mouthY + R * 0.08); g.quadraticCurveTo(mx, mouthY - R * 0.03, mx + R * 0.17, mouthY + R * 0.08); }, null, lineC, R * 0.045);
   } else {
-    path(() => g.arc(mx - R * 0.07, mouthY - R * 0.01, R * 0.07, 0.1 * Math.PI, 0.9 * Math.PI), null, lineC, R * 0.045);
-    path(() => g.arc(mx + R * 0.07, mouthY - R * 0.01, R * 0.07, 0.1 * Math.PI, 0.9 * Math.PI), null, lineC, R * 0.045);
-    if (P.underbite) { g.fillStyle = '#fff'; g.fillRect(mx - R * 0.1, mouthY + R * 0.02, R * 0.05, R * 0.06); g.fillRect(mx + R * 0.05, mouthY + R * 0.02, R * 0.05, R * 0.06); }
+    line(mx, noseY + R * nh, mx, mouthY, lineC, R * 0.04);
+    path(() => { g.moveTo(mx - R * 0.22, mouthY - R * 0.05); g.quadraticCurveTo(mx - R * 0.11, mouthY + R * 0.1, mx, mouthY); g.quadraticCurveTo(mx + R * 0.11, mouthY + R * 0.1, mx + R * 0.22, mouthY - R * 0.05); }, null, lineC, R * 0.045);
+    if (P.underbite) { g.fillStyle = '#fff'; g.fillRect(mx - R * 0.1, mouthY + R * 0.03, R * 0.05, R * 0.06); g.fillRect(mx + R * 0.05, mouthY + R * 0.03, R * 0.05, R * 0.06); }
   }
+  // nariz
+  const NW = R * nw, NH = R * nh;
+  path(() => { g.moveTo(mx - NW, noseY - NH * 0.35); g.quadraticCurveTo(mx, noseY - NH * 1.35, mx + NW, noseY - NH * 0.35); g.quadraticCurveTo(mx + NW * 0.95, noseY + NH, mx, noseY + NH); g.quadraticCurveTo(mx - NW * 0.95, noseY + NH, mx - NW, noseY - NH * 0.35); g.closePath(); }, '#1d1210', INK, R * 0.025);
+  E(mx - NW * 0.35, noseY - NH * 0.45, NW * 0.35, NH * 0.22, 'rgba(255,255,255,0.75)', -0.2);
 }
 
 /* ---------- Marcas de la cabeza ---------- */
@@ -266,6 +317,8 @@ function drawHeadMarks(P, hx, hy, R, hw, hh, fo) {
     }
     if (has(P, 'wrinkles')) for (let i = 0; i < 3; i++) path(() => g.arc(hx + fo, hy - R * 0.3 + i * R * 0.1, R * (0.22 - i * 0.04), 1.2 * Math.PI, 1.8 * Math.PI), null, 'rgba(60,40,30,0.3)', R * 0.03);
   });
+}
+function drawHeadExtras(P, hx, hy, R, fo) {
   if (has(P, 'beard')) path(() => { g.moveTo(hx + fo - R * 0.42, hy + R * 0.3); g.quadraticCurveTo(hx + fo - R * 0.4, hy + R * 0.95, hx + fo, hy + R * 0.98); g.quadraticCurveTo(hx + fo + R * 0.4, hy + R * 0.95, hx + fo + R * 0.42, hy + R * 0.3); g.closePath(); }, P.light, P.line, R * 0.03);
   if (has(P, 'eyebrows')) for (const s of [-1, 1]) path(() => { g.moveTo(hx + fo + s * R * 0.15, hy - R * 0.14); g.lineTo(hx + fo + s * R * 0.62, hy - R * 0.26); g.lineTo(hx + fo + s * R * 0.2, hy - R * 0.3); g.closePath(); }, P.light, P.line, R * 0.025);
   if (has(P, 'topknot')) {
@@ -290,8 +343,12 @@ function drawHead(id, stage, hx, hy, R, o) {
   const fo = (o.facing || 0) * R * 0.14;
   drawRuff(P, hx, hy, R);
   drawEars(P, hx, hy, R, o.mood, o.t, false);
-  E(hx, hy, hw, hh, radial(hx, hy, R, P.hi || P.light, P.base), 0, P.line, R * 0.055);
+  drawTufts(id, P, hx, hy, R, hw, hh, stage);
+  E(hx, hy, hw, hh, P.base);
   drawHeadMarks(P, hx, hy, R, hw, hh, fo);
+  celShade(hx, hy, hw, hh);
+  E(hx, hy, hw, hh, null, 0, INK, R * 0.06);
+  drawHeadExtras(P, hx, hy, R, fo);
   drawEars(P, hx, hy, R, o.mood, o.t, true);
   drawEyes(P, hx, hy, R, o.mood, o.t, stage, fo, o.sadness);
   drawMuzzle(P, hx + fo, hy + R * 0.33, R, o.mood, o.eating, o.t, stage);
@@ -324,12 +381,12 @@ function drawDog(id, stage, x, baseY, o) {
   drawTail(P, x, baseY, bw, bh, bodyCy, R, side, o.mood, t);
 
   // patas traseras
-  for (const s of [-1, 1]) E(x + s * bw * 0.72, baseY - R * 0.2, R * 0.32, R * 0.22, P.base, 0, P.line, R * 0.05);
+  for (const s of [-1, 1]) cel(x + s * bw * 0.72, baseY - R * 0.2, R * 0.32, R * 0.22, P.base, R * 0.055);
   if (P.body === 'slim') for (const s of [-1, 1]) { g.fillStyle = P.base; g.fillRect(x + s * bw * 0.36 - R * 0.1, bodyCy + bh * 0.5, R * 0.2, baseY - bodyCy - bh * 0.5 - R * 0.1); }
 
   // cuerpo
   if (has(P, 'curls') || has(P, 'fluffbody')) for (let i = 0; i < 16; i++) { const a = i / 16 * TAU; E(x + Math.cos(a) * bw * 0.95, bodyCy + Math.sin(a) * bh * 0.92, R * 0.24, R * 0.22, P.base, 0, P.line, R * 0.035); }
-  E(x, bodyCy, bw, bh, radial(x, bodyCy, bw, P.hi || P.light, P.base), 0, has(P, 'curls') || has(P, 'fluffbody') ? null : P.line, R * 0.055);
+  E(x, bodyCy, bw, bh, P.base);
   clipEllipse(x, bodyCy, bw, bh, () => {
     if (has(P, 'yorkbody')) E(x, bodyCy - bh * 0.2, bw * 1.1, bh * 0.9, P.dark);
     if (has(P, 'saddle')) E(x, bodyCy - bh * 0.95, bw * 1.15, bh * 0.75, P.dark);
@@ -339,6 +396,8 @@ function drawDog(id, stage, x, baseY, o) {
     else E(x + f * R * 0.06, bodyCy + bh * 0.25, bw * 0.55, bh * 0.6, P.light);
     if (has(P, 'spots')) for (const [a, b, r] of SPOTS_BODY) E(x + a * bw, bodyCy + b * bh, r * R * 1.1, r * R, P.spot);
   });
+  celShade(x, bodyCy, bw, bh);
+  if (!(has(P, 'curls') || has(P, 'fluffbody'))) E(x, bodyCy, bw, bh, null, 0, INK, R * 0.06);
 
   // patas delanteras
   const step = o.moving ? Math.sin(t * (stage === 4 ? 6 : 9)) * R * 0.06 : 0;
@@ -347,7 +406,7 @@ function drawDog(id, stage, x, baseY, o) {
     const px = x + s * bw * 0.36 + f * R * 0.06;
     const py = baseY - R * 0.1 - (s === 1 ? lift : 0) - (o.moving ? Math.max(0, s * step) : 0);
     if (kl < 1) { g.fillStyle = P.base; g.fillRect(px - R * 0.12, bodyCy + bh * 0.4, R * 0.24, py - bodyCy - bh * 0.4); }
-    E(px, py, R * 0.2, R * 0.14, paws, 0, P.line, R * 0.05);
+    cel(px, py, R * 0.2, R * 0.14, paws, R * 0.05);
     line(px - R * 0.05, py + R * 0.02, px - R * 0.05, py + R * 0.11, 'rgba(80,50,40,0.4)', R * 0.025);
     line(px + R * 0.05, py + R * 0.02, px + R * 0.05, py + R * 0.11, 'rgba(80,50,40,0.4)', R * 0.025);
   }
