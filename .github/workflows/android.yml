@@ -1,0 +1,82 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Generar proyecto Android (Capacitor)
+        run: |
+          npx cap add android
+          # Forzar orientación vertical
+          sed -i 's/<activity/<activity android:screenOrientation="portrait"/' android/app/src/main/AndroidManifest.xml
+          npx cap sync android
+
+      - name: Usar keystore fija (permite actualizar sin desinstalar)
+        run: |
+          if keytool -list -keystore keystore/debug.keystore -storepass android -alias androiddebugkey >/dev/null; then
+            mkdir -p ~/.android
+            cp keystore/debug.keystore ~/.android/debug.keystore
+            echo "Keystore fija instalada"
+          else
+            echo "::warning::No se pudo leer keystore/debug.keystore; se usará una clave temporal"
+          fi
+
+      - name: Compilar APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Renombrar APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk PixiPet.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PixiPet-apk
+          path: PixiPet.apk
+
+      - name: Publicar release "latest" (rama main)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --cleanup-tag -y || true
+          gh release create latest PixiPet.apk \
+            --target "$GITHUB_SHA" --prerelease \
+            --title "PixiPet (última versión)" \
+            --notes "APK generado automáticamente desde el commit $GITHUB_SHA. Descárgalo desde el móvil e instálalo."
+
+      - name: Publicar release de versión (tags v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" PixiPet.apk --title "PixiPet $GITHUB_REF_NAME" --generate-notes

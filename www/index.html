@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#2b1d4e" />
+  <title>PixiPet</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <header>
+      <div id="title">
+        <div id="petName">PixiPet</div>
+        <div id="petInfo"></div>
+      </div>
+      <div class="hdr-btns">
+        <button id="btnSound" class="icon-btn" aria-label="Sonido">🔊</button>
+        <button id="btnMenu" class="icon-btn" aria-label="Menú">⚙️</button>
+      </div>
+    </header>
+
+    <div id="screenWrap">
+      <canvas id="scene" width="128" height="96"></canvas>
+      <div id="toast"></div>
+    </div>
+
+    <div id="xpRow">
+      <span id="lvl">Nv. 1</span>
+      <div class="bar xp"><div id="xpFill"></div></div>
+    </div>
+
+    <div id="stats"></div>
+
+    <div id="panels">
+      <div class="panel" id="p-actions">
+        <button class="act" data-act="food"><span>🍓</span>Comer</button>
+        <button class="act" data-act="play"><span>🎾</span>Jugar</button>
+        <button class="act" data-act="train"><span>💪</span>Entrenar</button>
+        <button class="act" data-act="clean"><span>🧽</span>Limpiar</button>
+        <button class="act" data-act="medicine"><span>💊</span>Medicina</button>
+        <button class="act" data-act="lights"><span id="lightIcon">🌙</span><b id="lightLbl">Dormir</b></button>
+      </div>
+
+      <div class="panel hidden" id="p-food">
+        <button class="act" data-food="berry"><span>🫐</span>Baya<small>+Hambre</small></button>
+        <button class="act" data-food="candy"><span>🍬</span>Golosina<small>+Felicidad</small></button>
+        <button class="act" data-food="cake"><span>🍰</span>Pastel<small>+Todo, -Salud</small></button>
+        <button class="act back" data-back>↩ Volver</button>
+      </div>
+
+      <div class="panel hidden" id="p-game">
+        <div class="gtext" id="gameText">¿Hacia dónde mirará?</div>
+        <button class="act big" data-dir="-1">◀</button>
+        <button class="act big" data-dir="1">▶</button>
+      </div>
+
+      <div class="panel hidden" id="p-train">
+        <div class="gtext" id="trainText">¡Pulsa cuando la marca esté en el centro!</div>
+        <div id="trainBar"><div id="trainZone"></div><div id="trainZone2"></div><div id="trainMark"></div></div>
+        <button class="act wide" id="trainHit">¡YA!</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pantalla inicial -->
+  <div class="overlay" id="startScreen">
+    <div class="card">
+      <h1>PixiPet</h1>
+      <p>Elige un huevo y cuida de la criatura que nazca.</p>
+      <div id="eggChoices"></div>
+      <label class="name-lbl">Nombre (opcional)
+        <input id="nameInput" maxlength="12" placeholder="Nombre de tu criatura" />
+      </label>
+      <button id="btnStart" class="primary" disabled>¡Empezar!</button>
+    </div>
+  </div>
+
+  <!-- Fin de partida -->
+  <div class="overlay hidden" id="gameOver">
+    <div class="card">
+      <h2>Hasta pronto…</h2>
+      <p id="goText"></p>
+      <button id="btnRestart" class="primary">Nuevo huevo</button>
+    </div>
+  </div>
+
+  <!-- Menú -->
+  <div class="overlay hidden" id="menu">
+    <div class="card">
+      <h2>Menú</h2>
+      <div id="menuInfo"></div>
+      <button id="btnHelp">Cómo jugar</button>
+      <button id="btnReset" class="danger">Reiniciar partida</button>
+      <button id="btnCloseMenu" class="primary">Cerrar</button>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="help">
+    <div class="card help">
+      <h2>Cómo jugar</h2>
+      <ul>
+        <li><b>Comer</b>: baya para el hambre, golosina para la felicidad. ¡Ojo con el pastel!</li>
+        <li><b>Jugar</b>: adivina hacia dónde mirará. Sube la felicidad.</li>
+        <li><b>Entrenar</b>: pulsa en el momento justo para ganar experiencia.</li>
+        <li><b>Limpiar</b>: recoge las caquitas o enfermará.</li>
+        <li><b>Medicina</b>: cura cuando esté enfermo.</li>
+        <li><b>Dormir</b>: apaga la luz para que recupere energía.</li>
+        <li>Sube de nivel para <b>evolucionar</b> (nivel 5 y nivel 12).</li>
+        <li>El tiempo pasa aunque cierres la app. ¡No lo abandones!</li>
+      </ul>
+      <button id="btnCloseHelp" class="primary">Entendido</button>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
