@@ -1,8 +1,8 @@
 {
-  "name": "mascotin",
+  "name": "huellitas",
   "version": "1.0.0",
   "private": true,
-  "description": "Mascotín: mascota virtual estilo tamagotchi con animales reales",
+  "description": "Huellitas: mascota virtual estilo tamagotchi con 25 razas de perro",
   "scripts": {
     "serve": "npx --yes http-server www -p 8080 -c-1",
     "cap:add": "cap add android",

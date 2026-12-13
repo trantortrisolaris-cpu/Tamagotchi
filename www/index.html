@@ -4,14 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#2b1d4e" />
-  <title>Mascotín</title>
+  <title>Huellitas</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <div id="app">
     <header>
       <div id="title">
-        <div id="petName">Mascotín</div>
+        <div id="petName">Huellitas</div>
         <div id="petInfo"></div>
       </div>
       <div class="hdr-btns">
@@ -44,8 +44,8 @@
       </div>
 
       <div class="panel hidden" id="p-food">
-        <button class="act" data-food="main"><span id="foodMainIcon">🐟</span><b id="foodMainName">Comida</b><small>+Hambre</small></button>
-        <button class="act" data-food="treat"><span>🍪</span>Galleta<small>+Felicidad</small></button>
+        <button class="act" data-food="main"><span>🥣</span><b>Pienso</b><small>+Hambre</small></button>
+        <button class="act" data-food="treat"><span>🦴</span>Hueso<small>+Felicidad</small></button>
         <button class="act" data-food="cake"><span>🍰</span>Pastel<small>+Todo, -Salud</small></button>
         <button class="act back" data-back>↩ Volver</button>
       </div>
@@ -75,11 +75,11 @@
   <!-- Pantalla inicial -->
   <div class="overlay" id="startScreen">
     <div class="card">
-      <h1>Mascotín</h1>
-      <p>Elige tu animal y cuídalo durante toda su vida.</p>
-      <div id="animalChoices"></div>
+      <h1>🐾 Huellitas</h1>
+      <p>Elige la raza de tu cachorro y cuídalo durante toda su vida.</p>
+      <div id="breedChoices"></div>
       <label class="name-lbl">Nombre (opcional)
-        <input id="nameInput" maxlength="12" placeholder="Nombre de tu mascota" />
+        <input id="nameInput" maxlength="12" placeholder="Nombre de tu perro" />
       </label>
       <button id="btnStart" class="primary" disabled>¡Empezar!</button>
     </div>
@@ -90,7 +90,7 @@
     <div class="card">
       <h2>Hasta pronto…</h2>
       <p id="goText"></p>
-      <button id="btnRestart" class="primary">Adoptar otra mascota</button>
+      <button id="btnRestart" class="primary">Adoptar otro cachorro</button>
     </div>
   </div>
 
@@ -109,22 +109,22 @@
     <div class="card help">
       <h2>Cómo jugar</h2>
       <ul>
-        <li><b>Comer</b>: su comida favorita llena el hambre; la galleta da felicidad. ¡Ojo con el pastel!</li>
+        <li><b>Comer</b>: el pienso llena el hambre; el hueso da felicidad. ¡Ojo con el pastel!</li>
         <li><b>Jugar</b>: adivina hacia dónde mirará. Sube la felicidad.</li>
         <li><b>Entrenar</b>: pulsa en el momento justo para ganar experiencia.</li>
-        <li><b>Pasear</b>: camina con el móvil y tu mascota andará contigo. Los pasos mejoran su <b>Forma</b>. Meta: 3000 pasos al día.</li>
+        <li><b>Pasear</b>: camina con el móvil y tu perro andará contigo. Los pasos mejoran su <b>Forma</b>. Meta: 3000 pasos al día.</li>
         <li><b>Limpiar</b>: recoge las caquitas o enfermará.</li>
         <li><b>Medicina</b>: cura cuando esté enfermo.</li>
         <li><b>Dormir</b>: apaga la luz para que recupere energía. De noche se duerme solo.</li>
-        <li>Toca a tu mascota para acariciarla.</li>
-        <li>Fases de vida: <b>bebé → adolescente</b> (nivel 5) <b>→ adulto</b> (nivel 12) <b>→ anciano</b> (nivel 25).</li>
+        <li>Toca a tu perro para acariciarlo.</li>
+        <li>Fases de vida: <b>cachorro → joven</b> (nivel 5) <b>→ adulto</b> (nivel 12) <b>→ abuelito</b> (nivel 25).</li>
         <li>El tiempo pasa aunque cierres la app. Los pasos solo se cuentan con la app abierta.</li>
       </ul>
       <button id="btnCloseHelp" class="primary">Entendido</button>
     </div>
   </div>
 
-  <script src="animals.js"></script>
+  <script src="dogs.js"></script>
   <script src="game.js"></script>
 </body>
 </html>

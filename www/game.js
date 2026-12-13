@@ -1,10 +1,10 @@
 'use strict';
 /* =========================================================
-   Mascotín — mascota virtual con animales reales
-   (el catálogo y el dibujo de animales están en animals.js)
+   Huellitas — mascota virtual de perros
+   (el catálogo de razas y su dibujo están en dogs.js)
    ========================================================= */
 
-const SAVE_KEY = 'mascotin-save-v1';
+const SAVE_KEY = 'huellitas-save-v1';
 const W = 320, H = 240, GROUND = 204;
 const MAX_OFFLINE_MIN = 48 * 60;
 const GROW_LEVEL = { 2: 5, 3: 12, 4: 25 };
@@ -19,7 +19,7 @@ const A = {
   walkUntil: 0, scroll: 0,
 };
 let panel = 'actions';
-let soundOn = localStorage.getItem('mascotin-sound') !== 'off';
+let soundOn = localStorage.getItem('huellitas-sound') !== 'off';
 
 function newState(species, name) {
   const now = Date.now();
@@ -37,12 +37,12 @@ function save() { if (S) localStorage.setItem(SAVE_KEY, JSON.stringify(S)); }
 function load() {
   try {
     const d = JSON.parse(localStorage.getItem(SAVE_KEY));
-    if (d && d.v === 1 && ANIMALS[d.species]) return Object.assign(newState(d.species), d);
+    if (d && d.v === 1 && BREEDS[d.species]) return Object.assign(newState(d.species), d);
   } catch (e) { /* nada */ }
   return null;
 }
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
-const stageName = () => animalStageName(S.species, S.stage);
+const stageName = () => breedStageName(S.species, S.stage);
 const displayName = () => S.name || stageName();
 
 /* ---------------- Simulación ---------------- */
@@ -134,10 +134,10 @@ function checkLevel(silent) {
     S.stage = target;
     A.flashUntil = performance.now() + 2000;
     sfx('evolve'); burst('star', 12);
-    const word = STAGE_WORDS[S.stage].replace(/o$/, ANIMALS[S.species].fem ? 'a' : 'o');
+    const word = STAGE_WORDS[S.stage];
     toast(target === 4
-      ? `${S.name || 'Tu mascota'} ya es ${word}. ¡Toda una vida de cuidados!`
-      : `¡${S.name || 'Tu mascota'} ha crecido! Ahora es ${word}.`, 4000);
+      ? `${S.name || 'Tu perro'} ya es un abuelito. ¡Toda una vida de cuidados!`
+      : `¡${S.name || 'Tu perro'} ha crecido! Ahora es ${word}.`, 4000);
   } else if (!silent) {
     sfx('level'); burst('star', 6);
     toast(`¡Sube a nivel ${S.level}!`);
@@ -531,7 +531,7 @@ function frame(now) {
       } else if (walking) A.facing = 1;
       else if (now > A.forcedFacingUntil && panel !== 'walk') A.facing = 0;
 
-      const info = drawAnimal(S.species, S.stage, A.x, GROUND + 8, {
+      const info = drawDog(S.species, S.stage, A.x, GROUND + 8, {
         t, facing: A.facing, mood: currentMood(now), eating: !!A.eating, moving: A.moving, sadness: S.happy < 20,
       });
       if (now < A.flashUntil) {
@@ -543,7 +543,7 @@ function frame(now) {
       if (A.eating) {
         const p = (now - A.eating.t0) / 1600;
         if (p >= 1) A.eating = null;
-        else drawFood(A.eating.kind, S.species, info.mouthX, info.mouthY, 1.3 * (1 - p * 0.9));
+        else drawFood(A.eating.kind, info.mouthX, info.mouthY, 1.3 * (1 - p * 0.9));
       }
       if (S.sleeping) {
         zTimer -= dt;
@@ -605,7 +605,7 @@ function fmtAge() {
 }
 function updateUI() {
   if (!S) return;
-  const P = ANIMALS[S.species];
+  const P = BREEDS[S.species];
   $('#petName').textContent = displayName();
   $('#petInfo').textContent = S.stage === 0
     ? `${P.label} · ¡toca la cesta para despertarlo!`
@@ -615,8 +615,6 @@ function updateUI() {
   for (const [k] of STATS) { const el = $('#bar-' + k); el.style.width = S[k] + '%'; el.style.background = barColor(S[k]); }
   $('#lightIcon').textContent = S.sleeping ? '☀️' : '🌙';
   $('#lightLbl').textContent = S.sleeping ? 'Despertar' : 'Dormir';
-  $('#foodMainIcon').textContent = P.food[1];
-  $('#foodMainName').textContent = P.food[0];
   document.querySelectorAll('#p-actions .act').forEach(b => {
     b.disabled = S.stage === 0 || (S.sleeping && !['lights', 'clean', 'medicine'].includes(b.dataset.act));
   });
@@ -639,20 +637,20 @@ function showGameOver() {
 /* --- Pantalla inicial --- */
 let chosen = null;
 function buildStart() {
-  const wrap = $('#animalChoices'); wrap.innerHTML = '';
+  const wrap = $('#breedChoices'); wrap.innerHTML = '';
   const px = 72 * Math.min(3, window.devicePixelRatio || 1);
-  for (const id of Object.keys(ANIMALS)) {
+  for (const id of Object.keys(BREEDS)) {
     const b = document.createElement('button');
-    b.className = 'animal-opt';
+    b.className = 'breed-opt';
     const c = document.createElement('canvas');
     c.width = px; c.height = px;
     const cx = c.getContext('2d'); cx.scale(px / 72, px / 72);
     withCtx(cx, () => drawHead(id, 1, 36, 44, 21, { t: 0, mood: 'happy', facing: 0 }));
     b.appendChild(c);
-    b.appendChild(document.createTextNode(ANIMALS[id].label));
+    b.appendChild(document.createTextNode(BREEDS[id].label));
     b.onclick = () => {
       chosen = id;
-      wrap.querySelectorAll('.animal-opt').forEach(e => e.classList.remove('sel'));
+      wrap.querySelectorAll('.breed-opt').forEach(e => e.classList.remove('sel'));
       b.classList.add('sel'); $('#btnStart').disabled = false; sfx('click');
     };
     wrap.appendChild(b);
@@ -712,7 +710,7 @@ function bind() {
     $('#btnStart').disabled = true; buildStart(); $('#startScreen').classList.remove('hidden');
   };
   $('#btnSound').onclick = () => {
-    soundOn = !soundOn; localStorage.setItem('mascotin-sound', soundOn ? 'on' : 'off');
+    soundOn = !soundOn; localStorage.setItem('huellitas-sound', soundOn ? 'on' : 'off');
     $('#btnSound').textContent = soundOn ? '🔊' : '🔇'; sfx('click');
   };
   $('#btnMenu').onclick = () => {
@@ -727,7 +725,7 @@ function bind() {
   $('#btnHelp').onclick = () => $('#help').classList.remove('hidden');
   $('#btnCloseHelp').onclick = () => $('#help').classList.add('hidden');
   $('#btnReset').onclick = () => {
-    if (!confirm('¿Seguro que quieres empezar de cero? Perderás a tu mascota.')) return;
+    if (!confirm('¿Seguro que quieres empezar de cero? Perderás a tu perro.')) return;
     $('#menu').classList.add('hidden');
     $('#btnRestart').onclick();
   };

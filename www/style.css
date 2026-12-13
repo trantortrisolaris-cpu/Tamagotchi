@@ -112,13 +112,14 @@ header { display: flex; justify-content: space-between; align-items: center; }
 .card button.danger { background: #ffdddd; color: #b0202a; }
 .help ul { text-align: left; padding-left: 18px; margin: 0; font-size: .9rem; line-height: 1.45; }
 
-#animalChoices { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; max-height: 46vh; overflow-y: auto; padding: 2px; }
-.animal-opt { min-width: 0;
-  background: #f3effd; border: 3px solid transparent; border-radius: 16px; padding: 6px;
-  display: flex; flex-direction: column; align-items: center; font-weight: 700; font-size: .64rem; color: #2b1d4e; padding: 4px 1px; overflow: hidden; white-space: nowrap;
+#breedChoices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; max-height: 48vh; overflow-y: auto; padding: 2px; }
+#breedChoices .breed-opt {
+  min-width: 0; background: #f3effd; border: 3px solid transparent; border-radius: 16px; padding: 4px 2px 6px;
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+  font-weight: 700; font-size: .7rem; line-height: 1.15; color: #2b1d4e; text-align: center; overflow-wrap: break-word; hyphens: none;
 }
-.animal-opt.sel { border-color: #6a3fd1; background: #e4dafc; }
-.animal-opt canvas { width: 56px; height: 56px; }
+#breedChoices .breed-opt.sel { border-color: #6a3fd1; background: #e4dafc; }
+.breed-opt canvas { width: 60px; height: 60px; }
 .name-lbl { display: flex; flex-direction: column; gap: 4px; font-weight: 700; font-size: .85rem; text-align: left; }
 .name-lbl input { padding: 10px; border-radius: 12px; border: 2px solid #d9d0f5; font-size: 1rem; }
 #menuInfo { font-size: .9rem; line-height: 1.5; }
