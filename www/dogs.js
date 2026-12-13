@@ -83,88 +83,134 @@ function cel(x, y, rx, ry, base, lw, rot = 0) {
   celShade(x, y, rx, ry, rot);
   if (lw) E(x, y, rx, ry, null, rot, INK, lw);
 }
-// mechones de pelo (detrás de la cabeza: sólo asoman las puntas)
-function drawTufts(id, P, hx, hy, R, hw, hh, stage) {
-  const c = P.base, lw = R * 0.05;
-  const tuft = (a1, a2, out, s) => {
-    const p1x = hx + s * Math.cos(a1) * hw * 0.92, p1y = hy + Math.sin(a1) * hh * 0.92;
-    const p2x = hx + s * Math.cos(a2) * hw * 0.92, p2y = hy + Math.sin(a2) * hh * 0.92;
-    const am = (a1 + a2) / 2 + 0.12;
-    const tx = hx + s * Math.cos(am) * hw * out, ty = hy + Math.sin(am) * hh * out;
-    path(() => { g.moveTo(p1x, p1y); g.quadraticCurveTo((p1x + tx) / 2 + s * R * 0.02, (p1y + ty) / 2 - R * 0.04, tx, ty); g.quadraticCurveTo((p2x + tx) / 2, (p2y + ty) / 2, p2x, p2y); g.closePath(); }, c, INK, lw);
-  };
-  if (!SMOOTH.includes(id)) for (const s of [-1, 1]) { tuft(0.05 * Math.PI, 0.2 * Math.PI, 1.2, s); tuft(0.18 * Math.PI, 0.33 * Math.PI, 1.16, s); }
-  if (stage <= 2 && !has(P, 'topknot')) {
-    path(() => { g.moveTo(hx - R * 0.16, hy - hh * 0.9); g.quadraticCurveTo(hx - R * 0.05, hy - hh * 1.25, hx + R * 0.12, hy - hh * 1.3); g.quadraticCurveTo(hx + R * 0.02, hy - hh * 1.12, hx + R * 0.14, hy - hh * 0.92); g.closePath(); }, c, INK, lw);
+/* ---------- Formas orgánicas (curvas suaves por puntos de control) ---------- */
+// Catmull-Rom → Bézier. Cada punto [x, y, tensión]; tensión 0 = pico, 1 = curva suave.
+function crPath(pts, closed = true) {
+  const n = pts.length;
+  const at = i => pts[closed ? ((i % n) + n) % n : Math.max(0, Math.min(n - 1, i))];
+  g.moveTo(pts[0][0], pts[0][1]);
+  const last = closed ? n : n - 1;
+  for (let i = 0; i < last; i++) {
+    const p0 = at(i - 1), p1 = at(i), p2 = at(i + 1), p3 = at(i + 2);
+    const t1 = (p1[2] == null ? 1 : p1[2]) / 6, t2 = (p2[2] == null ? 1 : p2[2]) / 6;
+    g.bezierCurveTo(p1[0] + (p2[0] - p0[0]) * t1, p1[1] + (p2[1] - p0[1]) * t1,
+                    p2[0] - (p3[0] - p1[0]) * t2, p2[1] - (p3[1] - p1[1]) * t2, p2[0], p2[1]);
   }
+  if (closed) g.closePath();
 }
+// medio contorno derecho (de arriba en el eje a abajo en el eje) → contorno cerrado simétrico
+function mirrorClose(right, cx) {
+  return right.concat(right.slice(1, -1).reverse().map(([x, y, k]) => [2 * cx - x, y, k]));
+}
+function rotPts(pts, cx, cy, a) {
+  const c = Math.cos(a), s = Math.sin(a);
+  return pts.map(([x, y, k]) => [cx + (x - cx) * c - (y - cy) * s, cy + (x - cx) * s + (y - cy) * c, k]);
+}
+// añade mechones/ondas hacia fuera en los tramos [from, to)
+function furrify(pts, amp, tension, from = 0, to = pts.length) {
+  const n = pts.length;
+  let cx = 0, cy = 0; for (const p of pts) { cx += p[0]; cy += p[1]; } cx /= n; cy /= n;
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const a = pts[i], b = pts[(i + 1) % n];
+    out.push(a);
+    if (i >= from && i < to) {
+      const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+      let nx = -(b[1] - a[1]), ny = b[0] - a[0];
+      const len = Math.hypot(nx, ny) || 1; nx /= len; ny /= len;
+      if ((mx - cx) * nx + (my - cy) * ny < 0) { nx = -nx; ny = -ny; }
+      out.push([mx + nx * amp, my + ny * amp, tension]);
+    }
+  }
+  return out;
+}
+// relleno + marcas recortadas + sombra de celuloide que sigue la silueta + luz de borde + tinta
+function shape(pts, fill, R, lw, inner, shade = 1) {
+  const ox = R * 0.09 * shade, oy = R * 0.075 * shade;
+  g.beginPath(); crPath(pts); g.fillStyle = fill; g.fill();
+  g.save(); g.beginPath(); crPath(pts); g.clip();
+  if (inner) inner();
+  if (shade) {
+    g.beginPath(); g.rect(-1e4, -1e4, 2e4, 2e4);
+    g.translate(-ox, -oy); crPath(pts); g.translate(ox, oy);
+    g.fillStyle = 'rgba(70,35,15,0.2)'; g.fill('evenodd');
+    g.translate(ox * 0.6, oy * 0.6); g.beginPath(); crPath(pts); g.translate(-ox * 0.6, -oy * 0.6);
+    g.strokeStyle = 'rgba(255,250,235,0.3)'; g.lineWidth = R * 0.05; g.stroke();
+  }
+  g.restore();
+  if (lw) { g.beginPath(); crPath(pts); g.strokeStyle = INK; g.lineWidth = lw; g.lineJoin = 'round'; g.lineCap = 'round'; g.stroke(); }
+}
+function blobPts(x, y, rx, ry, seed, n = 7) {
+  const pts = [];
+  for (let i = 0; i < n; i++) {
+    const a = i / n * TAU + seed, k = 0.8 + 0.2 * Math.sin(seed * 7.3 + i * 2.1);
+    pts.push([x + Math.cos(a) * rx * k, y + Math.sin(a) * ry * k]);
+  }
+  return pts;
+}
+function blob(x, y, rx, ry, seed, fill) { g.beginPath(); crPath(blobPts(x, y, rx, ry, seed)); g.fillStyle = fill; g.fill(); }
+// trazo que se afina a lo largo de una curva fn(t) con anchura wfn(t)
+function taperAlong(fn, n, wfn) {
+  const L = [], Rr = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, [x, y] = fn(t);
+    const [x2, y2] = fn(Math.min(1, t + 0.02)), [x0, y0] = fn(Math.max(0, t - 0.02));
+    let nx = -(y2 - y0), ny = x2 - x0; const len = Math.hypot(nx, ny) || 1; nx /= len; ny /= len;
+    const w = wfn(t) / 2;
+    L.push([x + nx * w, y + ny * w]); Rr.push([x - nx * w, y - ny * w]);
+  }
+  return L.concat(Rr.reverse());
+}
+const quadFn = (p0, p1, p2) => t => { const u = 1 - t; return [u * u * p0[0] + 2 * u * t * p1[0] + t * t * p2[0], u * u * p0[1] + 2 * u * t * p1[1] + t * t * p2[1]]; };
 
-// manchas fijas para el dálmata (coordenadas relativas)
 const SPOTS_HEAD = [[-0.55, -0.45, 0.1], [0.5, -0.6, 0.08], [0.7, 0.05, 0.07], [-0.75, 0.2, 0.06], [0.05, -0.75, 0.07], [-0.2, 0.62, 0.05]];
 const SPOTS_BODY = [[-0.6, -0.3, 0.1], [0.55, -0.1, 0.09], [-0.2, 0.4, 0.07], [0.35, 0.55, 0.08], [0.8, 0.4, 0.06], [-0.75, 0.35, 0.07], [0.1, -0.55, 0.06]];
 
 /* ---------- Orejas ---------- */
 const BACK_EARS = ['erect', 'bat', 'fold', 'rose'];
-function drawEars(P, hx, hy, R, mood, t, front) {
+function drawEars(P, hx, hy, R, hw, hh, mood, t, front) {
   if (front === BACK_EARS.includes(P.ears)) return;
   const sad = mood === 'sad' || mood === 'sick';
   const ec = P.earColor || P.base, inner = P.inner || '#f4b6b6';
   const lw = R * 0.05, sz = P.earSize || 1, wd = P.earWide || 1;
-  const flap = mood === 'happy' ? Math.sin(t * 14) * 0.12 : 0;
+  const flap = mood === 'happy' ? Math.sin(t * 14) * 0.14 : Math.sin(t * 1.7) * 0.02;
   for (const s of [-1, 1]) {
+    const X = (kx) => hx + s * hw * kx, Y = (ky) => hy + hh * ky;
+    let pts, innerPts = null;
     switch (P.ears) {
-      case 'erect': {
-        const droop = sad ? 0.18 : 0;
-        const b1x = hx + s * R * (0.55 + 0.38 * wd), b1y = hy - R * 0.3;
-        const b2x = hx + s * R * 0.22, b2y = hy - R * 0.85;
-        const tx = hx + s * R * (0.8 + 0.12 * sz + droop * 2), ty = hy - R * (0.9 + 0.45 * sz - droop * 1.5);
-        path(() => { g.moveTo(b1x, b1y); g.quadraticCurveTo(tx + s * R * 0.06, ty, tx, ty); g.quadraticCurveTo(tx - s * R * 0.12, ty + R * 0.02, b2x, b2y); g.closePath(); }, ec, P.line, lw);
-        const ix = (b1x + b2x + tx) / 3, iy = (b1y + b2y + ty) / 3, k = 0.55;
-        path(() => { g.moveTo(ix + (b1x - ix) * k, iy + (b1y - iy) * k); g.lineTo(ix + (tx - ix) * k, iy + (ty - iy) * k); g.lineTo(ix + (b2x - ix) * k, iy + (b2y - iy) * k); g.closePath(); }, inner);
+      case 'erect': case 'bat': {
+        const bat = P.ears === 'bat';
+        const b1 = [X(0.48 + 0.42 * wd), Y(-0.38)], b2 = [X(0.18), Y(-0.86)];
+        const tipX = X(0.78 + 0.1 * sz), tipY = Y(-0.95 - 0.55 * sz);
+        pts = [
+          b2, [X(0.32), Y(-1.0 - 0.3 * sz)],
+          bat ? [tipX - s * R * 0.12, tipY + R * 0.02] : [tipX, tipY, 0.15],
+          bat ? [tipX + s * R * 0.1, tipY + R * 0.1] : [X(0.97 + 0.12 * wd), Y(-0.75 - 0.2 * sz)],
+          b1, [X(0.5), Y(-0.6)],
+        ];
+        innerPts = [[X(0.3), Y(-0.85)], [X(0.4), Y(-0.95 - 0.25 * sz)], bat ? [tipX, tipY + R * 0.14] : [tipX - s * R * 0.04, tipY + R * 0.12, 0.2], [X(0.75 + 0.15 * wd), Y(-0.6)], [X(0.52), Y(-0.62)]];
+        if (sad) { pts = rotPts(pts, b1[0], b1[1], s * 0.5); innerPts = rotPts(innerPts, b1[0], b1[1], s * 0.5); }
         break;
       }
-      case 'bat': {
-        const rot = s * (sad ? 0.75 : 0.38);
-        const ex = hx + s * R * 0.62, ey = hy - R * 0.92 * Math.min(1.1, sz);
-        E(ex, ey, R * 0.3 * sz, R * 0.46 * sz, ec, rot, P.line, lw);
-        E(ex, ey + R * 0.05, R * 0.17 * sz, R * 0.3 * sz, inner, rot);
+      case 'fold':
+        pts = [[X(0.2), Y(-0.86)], [X(0.5), Y(-1.12 - 0.1 * sz), 0.3], [X(0.85), Y(-1.0), 0.6], [X(sad ? 1.05 : 0.95), Y(sad ? -0.35 : -0.55), 0.2], [X(0.9), Y(-0.5)], [X(0.55), Y(-0.62)]];
         break;
-      }
-      case 'fold': {
-        const px = hx + s * R * 0.66, py = hy - R * (0.98 + 0.12 * sz);
-        const fx = hx + s * R * (sad ? 0.98 : 0.86), fy = hy - R * (sad ? 0.3 : 0.55);
-        path(() => { g.moveTo(hx + s * R * 0.25, hy - R * 0.84); g.quadraticCurveTo(px - s * R * 0.1, py, px, py); g.quadraticCurveTo(px + s * R * 0.2, py + R * 0.05, fx, fy); g.lineTo(hx + s * R * 0.92, hy - R * 0.32); g.closePath(); }, ec, P.line, lw);
-        line(hx + s * R * 0.42, hy - R * 0.86, hx + s * R * 0.88, hy - R * 0.74, 'rgba(0,0,0,0.18)', R * 0.04);
-        break;
-      }
       case 'rose':
-        E(hx + s * R * 0.84, hy - R * 0.62, R * 0.24 * sz, R * 0.14 * sz, ec, s * (sad ? 0.2 : -0.55), P.line, lw);
-        E(hx + s * R * 0.86, hy - R * 0.64, R * 0.12 * sz, R * 0.06 * sz, P.inner || '#c98b8b', s * (sad ? 0.2 : -0.55));
+        pts = [[X(0.5), Y(-0.82)], [X(0.85), Y(-0.95), 0.6], [X(1.08), Y(-0.72), 0.3], [X(0.95), Y(-0.55)], [X(0.65), Y(-0.6)]];
+        if (sad) pts = rotPts(pts, X(0.6), Y(-0.7), s * 0.35);
         break;
-      case 'floppy': case 'long': {
-        const long = P.ears === 'long';
-        const rot = s * (sad ? 0.12 : long ? 0.18 : 0.38) + s * flap;
-        const ex = hx + s * R * (long ? 0.9 : 0.86), ey = hy + R * (long ? 0.28 : 0.08);
-        cel(ex, ey, R * 0.3, R * (long ? 0.78 : 0.6) * sz, ec, R * 0.05, rot);
-        if (P.earSpots) { E(ex, ey - R * 0.15, R * 0.08, R * 0.08, P.spot); E(ex - s * R * 0.05, ey + R * 0.25, R * 0.06, R * 0.06, P.spot); }
-        break;
-      }
-      case 'fluffy': case 'curly': {
-        const curly = P.ears === 'curly';
-        const n = curly ? 4 : 5;
-        for (let i = 0; i < n; i++) {
-          const k = i / (n - 1);
-          const ex = hx + s * R * (0.86 + (curly ? 0.04 : 0.08) * Math.sin(k * 3) + flap * 0.3), ey = hy - R * 0.25 + k * R * 0.95 * sz;
-          const r = R * (curly ? 0.24 : 0.22 + 0.06 * Math.sin(k * Math.PI));
-          E(ex, ey, r, r, ec, 0, P.line, R * 0.035);
-        }
-        for (let i = 0; i < n; i++) {
-          const k = i / (n - 1);
-          E(hx + s * R * (0.86 + (curly ? 0.04 : 0.08) * Math.sin(k * 3) + flap * 0.3), hy - R * 0.25 + k * R * 0.95 * sz, R * (curly ? 0.2 : 0.19), R * (curly ? 0.2 : 0.19), ec);
-        }
-        break;
+      default: { // caídas: floppy, long, fluffy, curly
+        const len = { floppy: 0.42, long: 0.85, fluffy: 0.82, curly: 0.72 }[P.ears] * sz;
+        const A = [X(0.42), Y(-0.85)];
+        pts = [A, [X(0.92), Y(-0.82)], [X(1.2), Y(-0.15)], [X(1.18), Y(len - 0.12)], [X(1.0), Y(len + 0.08)], [X(0.8), Y(len - 0.05)], [X(0.76), Y(-0.25)]];
+        if (P.ears === 'fluffy') pts = furrify(pts, R * 0.07, 0.15, 1, 6);
+        if (P.ears === 'curly') pts = furrify(furrify(pts, R * 0.06, 1, 1, 6), R * 0.03, 1, 2, 12);
+        const rot = s * (flap + (sad ? 0.12 : 0) + (P.ears === 'floppy' ? 0.08 : 0));
+        pts = rotPts(pts, A[0], A[1], rot);
       }
     }
+    shape(pts, ec, R, lw, P.earSpots ? () => { blob(X(1.0), Y(0.0), R * 0.09, R * 0.08, 1, P.spot); blob(X(0.95), Y(0.35), R * 0.07, R * 0.07, 2, P.spot); } : null);
+    if (innerPts) { g.beginPath(); crPath(innerPts); g.fillStyle = inner; g.fill(); }
   }
 }
 
@@ -172,41 +218,40 @@ function drawEars(P, hx, hy, R, mood, t, front) {
 function drawTail(P, x, baseY, bw, bh, bodyCy, R, side, mood, t) {
   const tc = P.tailColor || P.base;
   const happy = mood === 'happy';
-  const wag = Math.sin(t * (happy ? 22 : 5)) * (happy ? 0.6 : 0.2);
+  const wag = Math.sin(t * (happy ? 22 : 5)) * (happy ? 0.55 : 0.18);
+  const x0 = x + side * bw * 0.7, y0 = bodyCy + bh * 0.35;
   switch (P.tail) {
     case 'wag': case 'otter': case 'plume': case 'whip': {
-      const x0 = x + side * bw * 0.75, y0 = bodyCy + bh * 0.25;
-      const len = P.tail === 'whip' ? 0.95 : 0.8;
-      const ang = -Math.PI / 2 + side * ((P.tail === 'whip' ? 1.0 : 0.6) + wag);
-      const x1 = x0 + Math.cos(ang) * R * len, y1 = y0 + Math.sin(ang) * R * len;
-      const w = P.tail === 'otter' ? 0.22 : P.tail === 'whip' ? 0.09 : 0.17;
-      const tp = () => { g.moveTo(x0, y0); g.quadraticCurveTo(x0 + side * R * 0.5, y0, x1, y1); };
-      if (P.tail === 'plume') {
-        const mx = (x0 + x1) / 2 + side * R * 0.15, my = (y0 + y1) / 2;
-        E(mx, my, R * 0.2, R * 0.5, tc, ang + Math.PI / 2, P.line, R * 0.04);
-        if (P.tailTip) E(x1, y1 + R * 0.05, R * 0.13, R * 0.14, P.tailTip);
-      } else {
-        path(tp, null, P.line, R * (w + 0.09)); path(tp, null, tc, R * w);
-        if (P.tailTip) E(x1, y1, R * 0.09, R * 0.09, P.tailTip);
-      }
+      const len = R * (P.tail === 'whip' ? 1.05 : 0.9);
+      const ang = -Math.PI / 2 + side * ((P.tail === 'whip' ? 1.0 : 0.55) + wag);
+      const p2 = [x0 + side * R * 0.35 + Math.cos(ang) * len, y0 + Math.sin(ang) * len];
+      const p1 = [x0 + side * R * 0.55, y0 - R * 0.05];
+      const w0 = R * { wag: 0.22, otter: 0.3, plume: 0.3, whip: 0.12 }[P.tail];
+      let pts = taperAlong(quadFn([x0, y0], p1, p2), 12, P.tail === 'plume'
+        ? (u => R * 0.5 * Math.pow(Math.sin(Math.PI * Math.min(1, u * 0.9 + 0.12)), 0.7) + R * 0.02)
+        : (u => w0 * (1 - u) + R * 0.04));
+      if (P.tail === 'plume') pts = furrify(pts, R * 0.06, 0.1, 2, 11).concat([]);
+      shape(pts, tc, R, R * 0.05, P.tailTip ? () => { const [tx, ty] = p2; blob(tx, ty, R * 0.22, R * 0.22, 3, P.tailTip); } : null, 0.6);
       break;
     }
     case 'curl': {
-      const cx = x + side * bw * 0.8, cy = bodyCy - bh * 0.45;
-      const r = R * 0.26;
-      const sp = () => g.arc(cx, cy, r, side === 1 ? Math.PI * 0.6 : Math.PI * 0.4, side === 1 ? Math.PI * 2.2 : -Math.PI * 1.2, side !== 1);
-      if (P.tailFluffy) { E(cx, cy, r * 1.4, r * 1.25, tc, 0, P.line, R * 0.04); E(cx - r * 0.3, cy - r * 0.3, r * 0.5, r * 0.4, 'rgba(255,255,255,0.25)'); }
-      else { path(sp, null, P.line, R * 0.24); path(sp, null, tc, R * 0.16); }
+      const cx = x + side * bw * 0.78, cy = bodyCy - bh * 0.4;
+      const fn = u => { const a = (side === 1 ? Math.PI * 0.75 : Math.PI * 0.25) - side * u * Math.PI * 1.55; const r = R * (0.32 - 0.12 * u); return [cx + Math.cos(a) * r, cy + Math.sin(a) * r]; };
+      let pts = taperAlong(fn, 14, u => R * (P.tailFluffy ? 0.36 : 0.22) * (1 - 0.6 * u));
+      if (P.tailFluffy) pts = furrify(pts, R * 0.06, 0.1, 0, 14);
+      shape(pts, tc, R, R * 0.05, null, 0.6);
       break;
     }
-    case 'stub':
-      E(x + side * bw * 0.9, bodyCy + bh * 0.05 + Math.sin(t * (happy ? 25 : 4)) * R * 0.03, R * 0.14, R * 0.12, tc, 0, P.line, R * 0.04);
+    case 'stub': {
+      const wig = Math.sin(t * (happy ? 25 : 4)) * R * 0.04;
+      const sx = x + side * bw * 0.92, sy = bodyCy + bh * 0.05;
+      shape([[sx - side * R * 0.08, sy + R * 0.08], [sx - side * R * 0.05, sy - R * 0.1], [sx + side * R * 0.12 + wig, sy - R * 0.14], [sx + side * R * 0.16 + wig, sy - R * 0.02]], tc, R, R * 0.045, null, 0.5);
       break;
+    }
     case 'pompom': {
-      const x0 = x + side * bw * 0.78, y0 = bodyCy;
-      const x1 = x0 + side * R * 0.25, y1 = y0 - R * 0.5 - (happy ? Math.abs(wag) * R * 0.2 : 0);
-      line(x0, y0, x1, y1, P.line, R * 0.15); line(x0, y0, x1, y1, tc, R * 0.08);
-      E(x1, y1, R * 0.22, R * 0.22, tc, 0, P.line, R * 0.035);
+      const p2 = [x0 + side * R * 0.3, y0 - R * 0.65 - (happy ? Math.abs(wag) * R * 0.2 : 0)];
+      shape(taperAlong(quadFn([x0, y0], [x0 + side * R * 0.3, y0 - R * 0.2], p2), 8, u => R * 0.12 * (1 - u * 0.5)), tc, R, R * 0.04, null, 0.4);
+      shape(furrify(furrify(blobPts(p2[0], p2[1], R * 0.22, R * 0.22, 0, 6), R * 0.06, 1), R * 0.03, 1), tc, R, R * 0.04);
       break;
     }
   }
@@ -268,8 +313,7 @@ function drawMuzzle(P, mx, my, R, mood, eating, t, stage) {
   else if (type === 'flat') { sy = my + R * 0.02; srx = 0.38; sry = 0.22; noseY = my - R * 0.1; mouthY = my + R * 0.07; nw = 0.17; nh = 0.09; }
   else if (type === 'short') { sy = my + R * 0.02; srx = 0.25; sry = 0.18; noseY = my - R * 0.07; mouthY = my + R * 0.05; nw = 0.11; nh = 0.07; }
   else { sy = my + R * 0.04; srx = 0.33; sry = 0.24; noseY = my - R * 0.08; mouthY = my + R * 0.07; nw = 0.14; nh = 0.09; }
-  E(mx, sy, R * srx, R * sry, snoutC);
-  celShade(mx, sy, R * srx, R * sry, 0, 0.14);
+  shape(mirrorClose([[mx, sy - R * sry], [mx + R * srx * 0.72, sy - R * sry * 0.78], [mx + R * srx, sy + R * sry * 0.1], [mx + R * srx * 0.7, sy + R * sry * 0.85], [mx, sy + R * sry]], mx), snoutC, R * 0.5, 0);
   if (stage === 4) E(mx, my + R * 0.1, R * 0.3, R * 0.18, 'rgba(255,255,255,0.35)');
   if (type === 'flat') for (const s of [-1, 1]) path(() => g.arc(mx + s * R * 0.14, noseY - R * 0.06, R * 0.12, 1.2 * Math.PI, 1.8 * Math.PI), null, 'rgba(60,30,15,0.4)', R * 0.03);
   // boca
@@ -294,69 +338,119 @@ function drawMuzzle(P, mx, my, R, mood, eating, t, stage) {
   E(mx - NW * 0.35, noseY - NH * 0.45, NW * 0.35, NH * 0.22, 'rgba(255,255,255,0.75)', -0.2);
 }
 
-/* ---------- Marcas de la cabeza ---------- */
+/* ---------- Marcas de la cabeza (se dibujan recortadas a la silueta) ---------- */
 function drawHeadMarks(P, hx, hy, R, hw, hh, fo) {
-  clipEllipse(hx, hy, hw, hh, () => {
-    if (has(P, 'gsdface')) { E(hx, hy - R * 0.75, R * 0.6, R * 0.4, 'rgba(43,33,28,0.55)'); for (const s of [-1, 1]) E(hx + fo + s * R * 0.37, hy + R * 0.05, R * 0.24, R * 0.26, 'rgba(43,33,28,0.4)'); }
-    if (has(P, 'husky')) {
-      for (const s of [-1, 1]) E(hx + fo + s * R * 0.33, hy + R * 0.12, R * 0.33, R * 0.3, '#ffffff');
-      E(hx + fo, hy + R * 0.5, R * 0.62, R * 0.42, '#ffffff');
-      path(() => { g.moveTo(hx + fo - R * 0.08, hy + R * 0.2); g.lineTo(hx + fo, hy - R * 0.4); g.lineTo(hx + fo + R * 0.08, hy + R * 0.2); g.closePath(); }, '#ffffff');
-      for (const s of [-1, 1]) E(hx + fo + s * R * 0.37, hy - R * 0.3, R * 0.1, R * 0.06, '#ffffff');
-    }
-    if (has(P, 'urajiro')) { for (const s of [-1, 1]) E(hx + fo + s * R * 0.45, hy + R * 0.5, R * 0.42, R * 0.32, P.light); for (const s of [-1, 1]) E(hx + fo + s * R * 0.37, hy - R * 0.3, R * 0.08, R * 0.05, P.light); }
-    if (has(P, 'blaze')) { path(() => { g.moveTo(hx + fo - R * 0.06, hy - R * 1.0); g.lineTo(hx + fo + R * 0.06, hy - R * 1.0); g.lineTo(hx + fo + R * 0.16, hy + R * 0.1); g.lineTo(hx + fo - R * 0.16, hy + R * 0.1); g.closePath(); }, P.blazeColor || '#ffffff'); }
-    if (has(P, 'mask')) { E(hx + fo, hy + R * 0.35, R * 0.42, R * 0.32, P.mask); for (const s of [-1, 1]) E(hx + fo + s * R * 0.36, hy + R * 0.03, R * 0.22, R * 0.25, P.mask); }
-    if (has(P, 'stbernard')) { for (const s of [-1, 1]) E(hx + s * R * 0.55, hy - R * 0.25, R * 0.48, R * 0.55, P.patch); for (const s of [-1, 1]) E(hx + fo + s * R * 0.37, hy + R * 0.03, R * 0.2, R * 0.23, P.mask); }
-    if (has(P, 'patch')) E(hx + fo - R * 0.4, hy - R * 0.05, R * 0.35, R * 0.4, P.patch);
-    if (has(P, 'shihface')) { for (const s of [-1, 1]) E(hx + s * R * 0.5, hy - R * 0.1, R * 0.38, R * 0.45, P.patch); }
-    if (has(P, 'spots')) for (const [a, b, r] of SPOTS_HEAD) E(hx + a * R, hy + b * R, r * R, r * R * 0.9, P.spot);
-    if (has(P, 'tanpoints')) {
-      for (const s of [-1, 1]) E(hx + fo + s * R * 0.36, hy - R * 0.28, R * 0.09, R * 0.065, P.tan);
-      for (const s of [-1, 1]) E(hx + fo + s * R * 0.32, hy + R * 0.48, R * 0.24, R * 0.2, P.tan);
-    }
-    if (has(P, 'wrinkles')) for (let i = 0; i < 3; i++) path(() => g.arc(hx + fo, hy - R * 0.3 + i * R * 0.1, R * (0.22 - i * 0.04), 1.2 * Math.PI, 1.8 * Math.PI), null, 'rgba(60,40,30,0.3)', R * 0.03);
-  });
+  const B = (x, y, rx, ry, seed, c) => blob(x, y, rx, ry, seed, c);
+  if (has(P, 'gsdface')) {
+    B(hx, hy - R * 0.8, R * 0.7, R * 0.45, 0.5, 'rgba(43,33,28,0.6)');
+    for (const s of [-1, 1]) B(hx + fo + s * R * 0.38, hy + R * 0.02, R * 0.26, R * 0.27, s + 2, 'rgba(43,33,28,0.4)');
+  }
+  if (has(P, 'husky')) {
+    g.beginPath(); crPath(mirrorClose([[hx + fo, hy - R * 0.45], [hx + fo + R * 0.1, hy - R * 0.05], [hx + fo + R * 0.5, hy - R * 0.12], [hx + fo + R * 0.72, hy + R * 0.25], [hx + fo + R * 0.6, hy + R * 0.75], [hx + fo, hy + R * 1.0]], hx + fo)); g.fillStyle = '#ffffff'; g.fill();
+    for (const s of [-1, 1]) B(hx + fo + s * R * 0.37, hy - R * 0.32, R * 0.1, R * 0.06, s, '#ffffff');
+  }
+  if (has(P, 'urajiro')) {
+    for (const s of [-1, 1]) B(hx + fo + s * R * 0.48, hy + R * 0.52, R * 0.42, R * 0.3, s + 1, P.light);
+    for (const s of [-1, 1]) B(hx + fo + s * R * 0.37, hy - R * 0.3, R * 0.08, R * 0.05, s, P.light);
+  }
+  if (has(P, 'blaze')) {
+    g.beginPath(); crPath(mirrorClose([[hx + fo, hy - R * 1.05], [hx + fo + R * 0.07, hy - R * 0.7, 0.6], [hx + fo + R * 0.09, hy - R * 0.2], [hx + fo + R * 0.3, hy + R * 0.35], [hx + fo + R * 0.35, hy + R * 0.9], [hx + fo, hy + R * 1.0]], hx + fo)); g.fillStyle = P.blazeColor || '#ffffff'; g.fill();
+  }
+  if (has(P, 'mask')) {
+    B(hx + fo, hy + R * 0.35, R * 0.45, R * 0.34, 0.3, P.mask);
+    for (const s of [-1, 1]) B(hx + fo + s * R * 0.37, hy + R * 0.02, R * 0.24, R * 0.26, s * 2, P.mask);
+  }
+  if (has(P, 'stbernard')) {
+    for (const s of [-1, 1]) B(hx + s * R * 0.58, hy - R * 0.25, R * 0.5, R * 0.58, s * 3, P.patch);
+    for (const s of [-1, 1]) B(hx + fo + s * R * 0.37, hy + R * 0.03, R * 0.21, R * 0.23, s, P.mask);
+  }
+  if (has(P, 'patch')) B(hx + fo - R * 0.42, hy - R * 0.08, R * 0.36, R * 0.42, 1.7, P.patch);
+  if (has(P, 'shihface')) for (const s of [-1, 1]) B(hx + s * R * 0.55, hy - R * 0.12, R * 0.4, R * 0.48, s * 4, P.patch);
+  if (has(P, 'spots')) SPOTS_HEAD.forEach(([a, b, r], i) => B(hx + a * R, hy + b * R, r * R, r * R * 0.9, i, P.spot));
+  if (has(P, 'tanpoints')) {
+    for (const s of [-1, 1]) B(hx + fo + s * R * 0.36, hy - R * 0.28, R * 0.09, R * 0.065, s, P.tan);
+    for (const s of [-1, 1]) B(hx + fo + s * R * 0.34, hy + R * 0.5, R * 0.26, R * 0.22, s + 3, P.tan);
+  }
+  if (has(P, 'wrinkles')) for (let i = 0; i < 3; i++) path(() => g.arc(hx + fo, hy - R * 0.3 + i * R * 0.1, R * (0.22 - i * 0.04), 1.2 * Math.PI, 1.8 * Math.PI), null, 'rgba(60,40,30,0.3)', R * 0.03);
 }
 function drawHeadExtras(P, hx, hy, R, fo) {
-  if (has(P, 'beard')) path(() => { g.moveTo(hx + fo - R * 0.42, hy + R * 0.3); g.quadraticCurveTo(hx + fo - R * 0.4, hy + R * 0.95, hx + fo, hy + R * 0.98); g.quadraticCurveTo(hx + fo + R * 0.4, hy + R * 0.95, hx + fo + R * 0.42, hy + R * 0.3); g.closePath(); }, P.light, P.line, R * 0.03);
-  if (has(P, 'eyebrows')) for (const s of [-1, 1]) path(() => { g.moveTo(hx + fo + s * R * 0.15, hy - R * 0.14); g.lineTo(hx + fo + s * R * 0.62, hy - R * 0.26); g.lineTo(hx + fo + s * R * 0.2, hy - R * 0.3); g.closePath(); }, P.light, P.line, R * 0.025);
+  if (has(P, 'beard')) {
+    const pts = furrify([[hx + fo - R * 0.4, hy + R * 0.28], [hx + fo + R * 0.4, hy + R * 0.28], [hx + fo + R * 0.38, hy + R * 0.75], [hx + fo + R * 0.12, hy + R * 1.02], [hx + fo - R * 0.12, hy + R * 1.02], [hx + fo - R * 0.38, hy + R * 0.75]], R * 0.06, 0.1, 1, 6);
+    shape(pts, P.light, R, R * 0.035, null, 0.6);
+  }
+  if (has(P, 'eyebrows')) for (const s of [-1, 1]) shape([[hx + fo + s * R * 0.14, hy - R * 0.16], [hx + fo + s * R * 0.4, hy - R * 0.34], [hx + fo + s * R * 0.66, hy - R * 0.26, 0], [hx + fo + s * R * 0.4, hy - R * 0.24]], P.light, R, R * 0.025, null, 0);
   if (has(P, 'topknot')) {
-    for (const [a, b, r] of [[-0.25, -0.88, 0.22], [0.25, -0.88, 0.22], [0, -1.02, 0.25]]) E(hx + a * R, hy + b * R, r * R, r * R, has(P, 'curls') ? P.base : (P.patch || P.base), 0, P.line, R * 0.03);
-    if (P.bow) { const bx = hx, by = hy - R * 1.12; for (const s of [-1, 1]) path(() => { g.moveTo(bx, by); g.lineTo(bx + s * R * 0.24, by - R * 0.13); g.lineTo(bx + s * R * 0.24, by + R * 0.13); g.closePath(); }, P.bow, P.line, R * 0.025); E(bx, by, R * 0.07, R * 0.07, P.bow); }
+    const c = has(P, 'curls') ? P.base : (P.patch || P.base);
+    let pts = [[hx - R * 0.45, hy - R * 0.7], [hx - R * 0.42, hy - R * 1.05], [hx, hy - R * 1.28], [hx + R * 0.42, hy - R * 1.05], [hx + R * 0.45, hy - R * 0.7], [hx, hy - R * 0.62]];
+    pts = has(P, 'curls') ? furrify(furrify(pts, R * 0.07, 1, 0, 4), R * 0.03, 1, 0, 8) : furrify(pts, R * 0.07, 0.1, 0, 4);
+    shape(pts, c, R, R * 0.04, null, 0.6);
+    if (P.bow) {
+      const bx = hx, by = hy - R * 1.15;
+      for (const s of [-1, 1]) shape([[bx, by], [bx + s * R * 0.12, by - R * 0.15], [bx + s * R * 0.28, by - R * 0.12, 0.6], [bx + s * R * 0.26, by + R * 0.12, 0.6], [bx + s * R * 0.12, by + R * 0.13]], P.bow, R, R * 0.025, null, 0.4);
+      E(bx, by, R * 0.06, R * 0.07, P.bow, 0, INK, R * 0.025);
+    }
   }
 }
-
-function drawRuff(P, hx, hy, R) {
+// gorguera de pelo detrás de la cabeza (sin círculos: contorno con mechones)
+function drawRuff(P, hx, hy, R, hw, hh) {
   if (!has(P, 'ruff')) return;
-  const c = P.ruff || P.light;
-  for (let i = 0; i < 12; i++) {
-    const a = Math.PI * 0.1 + i / 11 * Math.PI * 0.8;
-    E(hx + Math.cos(a) * R * 0.85, hy + Math.sin(a) * R * 0.85, R * 0.3, R * 0.3, c, 0, P.line, R * 0.03);
-  }
+  const outer = [], innerArc = [];
+  for (let i = 0; i <= 8; i++) { const a = Math.PI * (0.15 + 0.7 * i / 8); outer.push([hx + Math.cos(a) * hw * 1.08, hy + Math.sin(a) * hh * 1.16]); }
+  for (let i = 8; i >= 0; i--) { const a = Math.PI * (0.15 + 0.7 * i / 8); innerArc.push([hx + Math.cos(a) * hw * 0.6, hy + Math.sin(a) * hh * 0.6]); }
+  const pts = furrify(outer.concat(innerArc), R * 0.09, 0.05, 0, 8);
+  shape(pts, P.ruff || P.light, R, R * 0.045, null, 0.7);
 }
 
 /* ---------- Cabeza ---------- */
+function headPts(id, P, hx, hy, hw, hh) {
+  const r = [[hx, hy - hh], [hx + hw * 0.62, hy - hh * 0.9], [hx + hw * 0.96, hy - hh * 0.32], [hx + hw * 1.02, hy + hh * 0.18]];
+  if (!SMOOTH.includes(id)) r.push([hx + hw * 1.17, hy + hh * 0.4, 0.05], [hx + hw * 0.96, hy + hh * 0.47, 0.6], [hx + hw * 1.08, hy + hh * 0.66, 0.05], [hx + hw * 0.8, hy + hh * 0.72, 0.7]);
+  else r.push([hx + hw * 0.9, hy + hh * 0.66]);
+  r.push([hx + hw * 0.45, hy + hh * 0.96], [hx, hy + hh * 1.0]);
+  return mirrorClose(r, hx);
+}
 function drawHead(id, stage, hx, hy, R, o) {
   const P = BREEDS[id];
   const hw = R * (P.headW || 1.03), hh = R * (P.headH || 0.95);
   const fo = (o.facing || 0) * R * 0.14;
-  drawRuff(P, hx, hy, R);
-  drawEars(P, hx, hy, R, o.mood, o.t, false);
-  drawTufts(id, P, hx, hy, R, hw, hh, stage);
-  E(hx, hy, hw, hh, P.base);
-  drawHeadMarks(P, hx, hy, R, hw, hh, fo);
-  celShade(hx, hy, hw, hh);
-  E(hx, hy, hw, hh, null, 0, INK, R * 0.06);
+  drawRuff(P, hx, hy, R, hw, hh);
+  drawEars(P, hx, hy, R, hw, hh, o.mood, o.t, false);
+  if (stage <= 2 && !has(P, 'topknot')) // remolino de cachorro
+    shape(taperAlong(quadFn([hx - R * 0.12, hy - hh * 0.8], [hx - R * 0.08, hy - hh * 1.22], [hx + R * 0.2, hy - hh * 1.22]), 8, u => R * 0.22 * (1 - u) + R * 0.02), P.base, R, R * 0.05, null, 0);
+  shape(headPts(id, P, hx, hy, hw, hh), P.base, R, R * 0.06, () => drawHeadMarks(P, hx, hy, R, hw, hh, fo));
   drawHeadExtras(P, hx, hy, R, fo);
-  drawEars(P, hx, hy, R, o.mood, o.t, true);
+  drawEars(P, hx, hy, R, hw, hh, o.mood, o.t, true);
   drawEyes(P, hx, hy, R, o.mood, o.t, stage, fo, o.sadness);
   drawMuzzle(P, hx + fo, hy + R * 0.33, R, o.mood, o.eating, o.t, stage);
+  if (o.mood === 'sick') {
+    g.save(); g.beginPath(); crPath(headPts(id, P, hx, hy, hw, hh)); g.clip();
+    g.fillStyle = 'rgba(120,200,120,0.2)'; g.fillRect(hx - 2 * R, hy - 2 * R, 4 * R, 4 * R); g.restore();
+  }
 }
 
 /* ---------- Perro completo ---------- */
 const STAGE_R = [28, 28, 33, 39, 38];
 const BODY = { normal: [1, 1, 1], long: [1.3, 0.82, 0.6], slim: [0.85, 1.08, 1.2], stocky: [1.2, 0.92, 0.8] };
+
+function bodyPts(x, bodyCy, bw, bh, baseY, R) {
+  return mirrorClose([
+    [x, bodyCy - bh * 0.98], [x + bw * 0.42, bodyCy - bh * 0.88], [x + bw * 0.74, bodyCy - bh * 0.35],
+    [x + bw * 1.02, bodyCy + bh * 0.35], [x + bw * 0.94, baseY - R * 0.12], [x + bw * 0.45, baseY - R * 0.02], [x, baseY - R * 0.02],
+  ], x);
+}
+
+function drawLeg(P, lx, top, bot, R, paws) {
+  const w = R * 0.15;
+  const pts = [[lx - w, top], [lx + w, top], [lx + w * 0.95, bot - R * 0.2], [lx + w * 1.4, bot - R * 0.07], [lx + w * 1.05, bot, 0.6], [lx - w * 1.05, bot, 0.6], [lx - w * 1.4, bot - R * 0.07], [lx - w * 0.95, bot - R * 0.2]];
+  // relleno (sin contorno arriba, para que la pata salga del pecho)
+  g.beginPath(); crPath(pts); g.fillStyle = P.base; g.fill();
+  g.save(); g.beginPath(); crPath(pts); g.clip();
+  if (paws !== P.base) { g.fillStyle = paws; g.fillRect(lx - R, bot - R * 0.24, 2 * R, R); }
+  g.fillStyle = 'rgba(70,35,15,0.18)'; g.fillRect(lx + w * 0.35, top, R, bot - top);
+  g.restore();
+  g.beginPath(); crPath(pts.slice(1).concat([pts[0]]), false); g.strokeStyle = INK; g.lineWidth = R * 0.05; g.lineJoin = 'round'; g.lineCap = 'round'; g.stroke();
+  for (const d of [-0.3, 0.3]) line(lx + w * d * 1.4, bot - R * 0.01, lx + w * d * 1.4, bot - R * 0.09, 'rgba(43,26,16,0.55)', R * 0.025);
+}
 
 function drawDog(id, stage, x, baseY, o) {
   const P = BREEDS[id];
@@ -375,40 +469,40 @@ function drawDog(id, stage, x, baseY, o) {
   const leg = R * 0.16 * kl;
   const bodyCy = baseY - leg - bh * 0.85 + bob * 0.4;
   const hx = x + f * R * 0.08, hy = bodyCy - bh * 0.62 - R * 0.62 + bob + (stage === 4 ? R * 0.06 : 0);
-  const paws = P.paws || P.light;
+  const paws = P.paws || P.base;
 
-  E(x, baseY, bw * 1.25, R * 0.14, 'rgba(0,0,0,0.13)');
+  E(x, baseY, bw * 1.25, R * 0.13, 'rgba(40,20,10,0.16)');
   drawTail(P, x, baseY, bw, bh, bodyCy, R, side, o.mood, t);
 
-  // patas traseras
-  for (const s of [-1, 1]) cel(x + s * bw * 0.72, baseY - R * 0.2, R * 0.32, R * 0.22, P.base, R * 0.055);
-  if (P.body === 'slim') for (const s of [-1, 1]) { g.fillStyle = P.base; g.fillRect(x + s * bw * 0.36 - R * 0.1, bodyCy + bh * 0.5, R * 0.2, baseY - bodyCy - bh * 0.5 - R * 0.1); }
+  // patas traseras (asoman bajo los cuartos traseros)
+  for (const s of [-1, 1]) {
+    const px = x + s * bw * 0.72;
+    shape([[px - s * R * 0.1, baseY - R * 0.16], [px + s * R * 0.25, baseY - R * 0.16], [px + s * R * 0.4, baseY - R * 0.05, 0.6], [px + s * R * 0.3, baseY], [px - s * R * 0.15, baseY]], paws, R, R * 0.05, null, 0.5);
+  }
 
   // cuerpo
-  if (has(P, 'curls') || has(P, 'fluffbody')) for (let i = 0; i < 16; i++) { const a = i / 16 * TAU; E(x + Math.cos(a) * bw * 0.95, bodyCy + Math.sin(a) * bh * 0.92, R * 0.24, R * 0.22, P.base, 0, P.line, R * 0.035); }
-  E(x, bodyCy, bw, bh, P.base);
-  clipEllipse(x, bodyCy, bw, bh, () => {
-    if (has(P, 'yorkbody')) E(x, bodyCy - bh * 0.2, bw * 1.1, bh * 0.9, P.dark);
-    if (has(P, 'saddle')) E(x, bodyCy - bh * 0.95, bw * 1.15, bh * 0.75, P.dark);
-    if (has(P, 'stbernard')) { E(x - bw * 0.7, bodyCy - bh * 0.4, bw * 0.5, bh * 0.6, P.patch); E(x + bw * 0.75, bodyCy - bh * 0.3, bw * 0.45, bh * 0.55, P.patch); }
-    if (has(P, 'chest') || has(P, 'husky') || has(P, 'urajiro')) E(x + f * R * 0.06, bodyCy + bh * 0.15, bw * 0.5, bh * 0.75, '#ffffff');
-    else if (has(P, 'tanpoints')) E(x + f * R * 0.06, bodyCy - bh * 0.35, bw * 0.35, bh * 0.3, P.tan);
-    else E(x + f * R * 0.06, bodyCy + bh * 0.25, bw * 0.55, bh * 0.6, P.light);
-    if (has(P, 'spots')) for (const [a, b, r] of SPOTS_BODY) E(x + a * bw, bodyCy + b * bh, r * R * 1.1, r * R, P.spot);
+  let bpts = bodyPts(x, bodyCy, bw, bh, baseY, R);
+  if (has(P, 'curls')) bpts = furrify(bpts, R * 0.07, 1, 1, 11);
+  else if (has(P, 'fluffbody')) bpts = furrify(bpts, R * 0.1, 0.05, 1, 11);
+  shape(bpts, P.base, R, R * 0.06, () => {
+    if (has(P, 'yorkbody')) blob(x, bodyCy - bh * 0.3, bw * 1.1, bh * 0.85, 0.4, P.dark);
+    if (has(P, 'saddle')) blob(x, bodyCy - bh * 1.0, bw * 1.2, bh * 0.75, 1.2, P.dark);
+    if (has(P, 'stbernard')) { blob(x - bw * 0.75, bodyCy - bh * 0.3, bw * 0.5, bh * 0.6, 2, P.patch); blob(x + bw * 0.8, bodyCy - bh * 0.2, bw * 0.45, bh * 0.55, 3, P.patch); }
+    const bibC = has(P, 'chest') || has(P, 'husky') || has(P, 'urajiro') ? '#ffffff' : has(P, 'tanpoints') ? P.tan : P.light;
+    const bibH = has(P, 'tanpoints') ? 0.3 : 1;
+    g.beginPath();
+    crPath(mirrorClose([[x + f * R * 0.06, bodyCy - bh * 0.92], [x + f * R * 0.06 + bw * 0.3, bodyCy - bh * 0.6], [x + f * R * 0.06 + bw * 0.42, bodyCy - bh * (0.6 - 1.2 * bibH)], [x + f * R * 0.06 + bw * 0.22, bodyCy + bh * (bibH * 1.1 - 0.15)], [x + f * R * 0.06, bodyCy + bh * (bibH * 1.2 - 0.1)]], x + f * R * 0.06));
+    g.fillStyle = bibC; g.fill();
+    if (has(P, 'spots')) SPOTS_BODY.forEach(([a, b, r], i) => blob(x + a * bw, bodyCy + b * bh, r * R * 1.1, r * R, i + 5, P.spot));
   });
-  celShade(x, bodyCy, bw, bh);
-  if (!(has(P, 'curls') || has(P, 'fluffbody'))) E(x, bodyCy, bw, bh, null, 0, INK, R * 0.06);
 
   // patas delanteras
   const step = o.moving ? Math.sin(t * (stage === 4 ? 6 : 9)) * R * 0.06 : 0;
   const lift = o.mood === 'happy' && !o.moving ? Math.max(0, Math.sin(t * 10)) * R * 0.12 : 0;
   for (const s of [-1, 1]) {
-    const px = x + s * bw * 0.36 + f * R * 0.06;
-    const py = baseY - R * 0.1 - (s === 1 ? lift : 0) - (o.moving ? Math.max(0, s * step) : 0);
-    if (kl < 1) { g.fillStyle = P.base; g.fillRect(px - R * 0.12, bodyCy + bh * 0.4, R * 0.24, py - bodyCy - bh * 0.4); }
-    cel(px, py, R * 0.2, R * 0.14, paws, R * 0.05);
-    line(px - R * 0.05, py + R * 0.02, px - R * 0.05, py + R * 0.11, 'rgba(80,50,40,0.4)', R * 0.025);
-    line(px + R * 0.05, py + R * 0.02, px + R * 0.05, py + R * 0.11, 'rgba(80,50,40,0.4)', R * 0.025);
+    const lx = x + s * bw * 0.34 + f * R * 0.05;
+    const bot = baseY - R * 0.01 - (s === 1 ? lift : 0) - (o.moving ? Math.max(0, s * step) : 0);
+    drawLeg(P, lx, bodyCy - bh * 0.1, bot, R, P.paws || (has(P, 'chest') ? '#ffffff' : P.base));
   }
 
   drawHead(id, stage, hx, hy, R, o);
@@ -416,21 +510,20 @@ function drawDog(id, stage, x, baseY, o) {
   // collar y accesorios
   if (stage >= 2) {
     const cy = hy + R * 0.85;
-    path(() => g.ellipse(hx, cy - R * 0.2, R * 0.6, R * 0.28, 0, 0.12 * Math.PI, 0.88 * Math.PI), null, P.collar, R * 0.11);
+    path(() => g.ellipse(hx, cy - R * 0.2, R * 0.6, R * 0.28, 0, 0.12 * Math.PI, 0.88 * Math.PI), null, INK, R * 0.15);
+    path(() => g.ellipse(hx, cy - R * 0.2, R * 0.6, R * 0.28, 0, 0.12 * Math.PI, 0.88 * Math.PI), null, P.collar, R * 0.1);
     if (P.barrel && stage >= 3) {
-      g.fillStyle = '#a0703f'; g.fillRect(hx - R * 0.2, cy + R * 0.05, R * 0.4, R * 0.24);
-      line(hx - R * 0.2, cy + R * 0.11, hx + R * 0.2, cy + R * 0.11, '#5a3a22', R * 0.03); line(hx - R * 0.2, cy + R * 0.23, hx + R * 0.2, cy + R * 0.23, '#5a3a22', R * 0.03);
-    } else if (stage >= 3) E(hx, cy + R * 0.13, R * 0.09, R * 0.11, radial(hx, cy + R * 0.13, R * 0.1, '#fff3b0', '#e0a800'), 0, '#9a7300', R * 0.025);
+      shape([[hx - R * 0.22, cy + R * 0.04], [hx + R * 0.22, cy + R * 0.04], [hx + R * 0.24, cy + R * 0.17], [hx + R * 0.22, cy + R * 0.3], [hx - R * 0.22, cy + R * 0.3], [hx - R * 0.24, cy + R * 0.17]], '#a0703f', R, R * 0.035, () => {
+        line(hx - R * 0.3, cy + R * 0.1, hx + R * 0.3, cy + R * 0.1, '#5a3a22', R * 0.03); line(hx - R * 0.3, cy + R * 0.24, hx + R * 0.3, cy + R * 0.24, '#5a3a22', R * 0.03);
+      }, 0.5);
+    } else if (stage >= 3) E(hx, cy + R * 0.13, R * 0.09, R * 0.11, '#f2c94c', 0, INK, R * 0.03);
   }
   if (stage === 4) {
     const cx = x - side * bw * 1.15;
     const cane = () => { g.moveTo(cx, baseY); g.lineTo(cx, bodyCy - bh * 0.35); g.arc(cx + side * R * 0.12, bodyCy - bh * 0.35, R * 0.12, Math.PI, 0, side === -1); };
-    path(cane, null, '#5a3a22', R * 0.11); path(cane, null, '#a0703f', R * 0.06);
+    path(cane, null, INK, R * 0.12); path(cane, null, '#a0703f', R * 0.065);
   }
-  if (o.mood === 'sick') {
-    E(hx + R * 0.9, hy - R * 0.8, R * 0.08, R * 0.12, '#7cc6fb');
-    clipEllipse(hx, hy, R * (P.headW || 1.03), R * (P.headH || 0.95), () => { g.fillStyle = 'rgba(120,200,120,0.2)'; g.fillRect(hx - 2 * R, hy - 2 * R, 4 * R, 4 * R); });
-  }
+  if (o.mood === 'sick') E(hx + R * 0.9, hy - R * 0.8, R * 0.08, R * 0.12, '#8fd0ff', 0, '#4a90c2', R * 0.015);
   return { mouthX: hx + f * R * 0.14 + (f || 1) * R * 0.45, mouthY: hy + R * 0.45, headX: hx, headY: hy, R };
 }
 
