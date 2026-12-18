@@ -33,9 +33,39 @@ const BREEDS = {
 
 const STAGE_WORDS = ['cachorro', 'cachorro', 'joven', 'adulto', 'abuelito'];
 function breedStageName(id, stage) {
-  const P = BREEDS[id];
+  const P = ensureBreed(id);
+  if (P.mix) return stage <= 1 ? `Cachorro mestizo${stage === 0 ? ' (dormido)' : ''}` : `Mestizo ${STAGE_WORDS[stage]}`;
   if (stage <= 1) return `Cachorro de ${P.label}${stage === 0 ? ' (dormido)' : ''}`;
   return `${P.label} ${STAGE_WORDS[stage]}`;
+}
+
+/* ---------- Mestizos (cachorros de dos razas) ----------
+   id = 'mix~FORMA~COLOR': la silueta (orejas, hocico, cola, cuerpo) sale de una raza
+   y el pelaje (colores y manchas) de la otra. */
+const PURE_IDS = Object.keys(BREEDS);
+const SHAPE_KEYS = ['ears', 'earSize', 'earWide', 'muzzle', 'tail', 'tailFluffy', 'body', 'size', 'headW', 'headH', 'eyeScale', 'underbite', 'barrel'];
+const COLOR_KEYS = ['base', 'dark', 'light', 'hi', 'inner', 'earColor', 'snout', 'tailColor', 'tailTip', 'iris', 'mask', 'patch', 'spot', 'tan', 'paws', 'ruff', 'earSpots', 'bow', 'collar', 'blazeColor'];
+const SHAPE_MARKS = ['ruff', 'topknot', 'curls', 'beard', 'eyebrows', 'wrinkles', 'fluffbody'];
+function ensureBreed(id) {
+  if (BREEDS[id]) return BREEDS[id];
+  const m = /^mix~(\w+)~(\w+)$/.exec(id || '');
+  if (!m || !BREEDS[m[1]] || !BREEDS[m[2]]) return null;
+  const A = BREEDS[m[1]], B = BREEDS[m[2]];
+  const P = { label: `Mestizo (${A.label} × ${B.label})`, mix: [m[1], m[2]], line: INK, smooth: A.smooth };
+  for (const k of SHAPE_KEYS) if (A[k] !== undefined) P[k] = A[k];
+  for (const k of COLOR_KEYS) if (B[k] !== undefined) P[k] = B[k];
+  P.marks = (B.marks || []).filter(x => !SHAPE_MARKS.includes(x)).concat((A.marks || []).filter(x => SHAPE_MARKS.includes(x)));
+  if (P.marks.includes('topknot') && !P.patch) P.patch = P.base;
+  BREEDS[id] = P;
+  return P;
+}
+const isPure = id => PURE_IDS.includes(id);
+// raza de un cachorro de los padres a y b
+function mixOf(a, b) {
+  const pick = id => { const P = ensureBreed(id); return P && P.mix ? P.mix[Math.floor(Math.random() * 2)] : id; };
+  const pa = pick(a), pb = pick(b);
+  if (pa === pb) return pa;
+  return Math.random() < 0.5 ? `mix~${pa}~${pb}` : `mix~${pb}~${pa}`;
 }
 
 /* ---------- Primitivas (usan el contexto global g) ---------- */
@@ -66,17 +96,17 @@ function line(x0, y0, x1, y1, c, lw) { path(() => { g.moveTo(x0, y0); g.lineTo(x
 function clipEllipse(x, y, rx, ry, fn) { g.save(); g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, TAU); g.clip(); fn(); g.restore(); }
 const has = (P, m) => !!(P.marks && P.marks.includes(m));
 
-/* ---------- Estilo animación clásica: tinta + sombreado de celuloide ---------- */
-const INK = '#2b1a10';
+/* ---------- Estilo «oscuro adorable»: tinta gruesa casi negra, colores planos ---------- */
+const INK = '#160e14';
 const SMOOTH = ['frances', 'bulldog', 'carlino', 'dalmata', 'boxer', 'doberman', 'galgo', 'rottweiler'];
-for (const P of Object.values(BREEDS)) P.line = INK;
+for (const [id, P] of Object.entries(BREEDS)) { P.line = INK; P.smooth = SMOOTH.includes(id); }
 function rgbOf(hex) { const n = parseInt(hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
 function shadeColor(hex, k) { const [r, gg, b] = rgbOf(hex); return `rgb(${Math.round(r * k)},${Math.round(gg * k)},${Math.round(b * k)})`; }
 function isDark(hex) { const [r, gg, b] = rgbOf(hex); return 0.3 * r + 0.59 * gg + 0.11 * b < 90; }
 // sombra de borde nítido abajo-derecha + brillo arriba-izquierda, recortado a la elipse
 function celShade(x, y, rx, ry, rot = 0, k = 0.22) {
   g.save(); g.beginPath(); g.ellipse(x, y, rx, ry, rot, 0, TAU); g.clip();
-  E(x + rx * 0.42, y + ry * 0.52, rx * 1.05, ry * 0.9, `rgba(70,35,15,${k})`, rot);
+  E(x + rx * 0.42, y + ry * 0.52, rx * 1.05, ry * 0.9, `rgba(50,16,46,${k})`, rot);
   E(x - rx * 0.38, y - ry * 0.48, rx * 0.32, ry * 0.17, 'rgba(255,250,235,0.38)', rot - 0.6);
   g.restore();
 }
@@ -135,12 +165,12 @@ function shape(pts, fill, R, lw, inner, shade = 1) {
   if (shade) {
     g.beginPath(); g.rect(-1e4, -1e4, 2e4, 2e4);
     g.translate(-ox, -oy); crPath(pts); g.translate(ox, oy);
-    g.fillStyle = 'rgba(70,35,15,0.2)'; g.fill('evenodd');
+    g.fillStyle = 'rgba(50,16,46,0.27)'; g.fill('evenodd');
     g.translate(ox * 0.6, oy * 0.6); g.beginPath(); crPath(pts); g.translate(-ox * 0.6, -oy * 0.6);
-    g.strokeStyle = 'rgba(255,250,235,0.3)'; g.lineWidth = R * 0.05; g.stroke();
+    g.strokeStyle = 'rgba(255,246,230,0.16)'; g.lineWidth = R * 0.05; g.stroke();
   }
   g.restore();
-  if (lw) { g.beginPath(); crPath(pts); g.strokeStyle = INK; g.lineWidth = lw; g.lineJoin = 'round'; g.lineCap = 'round'; g.stroke(); }
+  if (lw) { g.beginPath(); crPath(pts); g.strokeStyle = INK; g.lineWidth = lw * 1.45; g.lineJoin = 'round'; g.lineCap = 'round'; g.stroke(); }
 }
 function blobPts(x, y, rx, ry, seed, n = 7) {
   const pts = [];
@@ -259,49 +289,37 @@ function drawTail(P, x, baseY, bw, bh, bodyCy, R, side, mood, t) {
   }
 }
 
-/* ---------- Ojos (estilo clásico: iris, brillo, párpado y cejas) ---------- */
+/* ---------- Ojos: grandes, negros y brillantes ---------- */
 function drawEyes(P, hx, hy, R, mood, t, stage, fo, sadness) {
-  const big = (stage <= 1 ? 1.15 : 1) * (P.eyeScale || 1);
-  const ew = R * 0.14 * big, eh = R * 0.19 * big;
+  const big = (stage <= 1 ? 1.18 : 1) * (P.eyeScale || 1);
+  const ew = R * 0.135 * big, eh = R * 0.175 * big;
   const blink = mood === 'normal' && (t % 4.2) < 0.13;
-  const iris = P.iris || '#7a4a1e';
   const faceDark = isDark(P.base) && !has(P, 'blaze');
-  const ink = has(P, 'mask') || faceDark ? '#120a05' : INK;
-  const browC = stage === 4 ? '#f4f1ea' : (faceDark ? (P.tan || '#d9c3a5') : shadeColor(P.base, 0.5));
+  const ink = faceDark || has(P, 'mask') ? '#000000' : INK;
+  const lidC = faceDark ? (P.tan || '#e8d8c0') : ink;
   for (const s of [-1, 1]) {
-    const ex = hx + fo + s * R * 0.36, ey = hy + R * 0.0;
-    const inner = ex - s * ew * 1.05, outer = ex + s * ew * 1.05;
-    // cejas
-    let bi = ey - eh * 1.55, bo = ey - eh * 1.45, bm = -R * 0.07;
-    if (mood === 'happy') { bi -= R * 0.07; bo -= R * 0.05; bm = -R * 0.09; }
-    else if (mood === 'sad' || mood === 'sick') { bi -= R * 0.08; bo += R * 0.05; bm = -R * 0.02; }
-    path(() => { g.moveTo(outer, bo); g.quadraticCurveTo(ex, (bi + bo) / 2 + bm, inner, bi); }, null, browC, R * (stage === 4 ? 0.085 : 0.065));
+    const ex = hx + fo + s * R * 0.36, ey = hy + R * 0.02;
+    const outer = ex + s * ew * 1.05;
+    if (stage === 4) path(() => { g.moveTo(ex + s * ew * 1.2, ey - eh * 1.45); g.quadraticCurveTo(ex, ey - eh * 1.9, ex - s * ew * 1.1, ey - eh * 1.35); }, null, '#f4f1ea', R * 0.1);
+    else if (mood === 'sad' || mood === 'sick') path(() => { g.moveTo(ex + s * ew * 1.1, ey - eh * 1.25); g.quadraticCurveTo(ex, ey - eh * 1.6, ex - s * ew * 0.9, ey - eh * 1.75); }, null, lidC, R * 0.05);
     if (mood === 'sleep' || blink) {
-      path(() => g.ellipse(ex, ey, ew, eh * 0.55, 0, 0.1 * Math.PI, 0.9 * Math.PI), null, ink, R * 0.055);
-      line(outer, ey + eh * 0.12, outer + s * R * 0.06, ey + eh * 0.05, ink, R * 0.04);
+      path(() => g.ellipse(ex, ey, ew, eh * 0.5, 0, 0.1 * Math.PI, 0.9 * Math.PI), null, lidC, R * 0.065);
     } else if (mood === 'happy') {
-      path(() => g.ellipse(ex, ey + eh * 0.35, ew * 1.05, eh * 0.75, 0, 1.08 * Math.PI, 1.92 * Math.PI), null, ink, R * 0.065);
-      line(outer, ey + eh * 0.1, outer + s * R * 0.07, ey - eh * 0.2, ink, R * 0.04);
+      path(() => g.ellipse(ex, ey + eh * 0.4, ew * 1.05, eh * 0.8, 0, 1.08 * Math.PI, 1.92 * Math.PI), null, lidC, R * 0.075);
     } else {
-      E(ex, ey, ew, eh, '#fffdf7', 0, ink, R * 0.03);
-      const ix = ex - s * ew * 0.12 + fo * 0.25, iy = ey + eh * 0.12;
-      g.save(); g.beginPath(); g.ellipse(ex, ey, ew, eh, 0, 0, TAU); g.clip();
-      E(ix, iy, ew * 0.74, eh * 0.74, iris);
-      E(ix, iy + eh * 0.2, ew * 0.74, eh * 0.4, 'rgba(0,0,0,0.18)');
-      E(ix, iy, ew * 0.44, eh * 0.46, '#120a05');
-      if (mood === 'sick') { g.fillStyle = shadeColor(P.base, 0.9); g.fillRect(ex - ew * 1.2, ey - eh * 1.2, ew * 2.4, eh * 1.15); }
-      g.restore();
-      E(ix - ew * 0.28, iy - eh * 0.3, ew * 0.24, ew * 0.24, '#ffffff');
-      E(ix + ew * 0.22, iy + eh * 0.25, ew * 0.1, ew * 0.1, '#ffffff');
-      // párpado superior marcado + pestaña exterior
-      path(() => g.ellipse(ex, ey + (mood === 'sick' ? eh * 0.05 : 0), ew * 1.03, eh * (mood === 'sick' ? 0.1 : 1.03), 0, 1.08 * Math.PI, 1.92 * Math.PI), null, ink, R * 0.065);
-      line(outer - s * R * 0.01, ey - eh * 0.55, outer + s * R * 0.07, ey - eh * 0.85, ink, R * 0.04);
-      if (mood === 'sad' && sadness) E(ex + s * ew * 0.2, ey + eh * 1.4 + ((t * 30) % 8), ew * 0.22, ew * 0.32, '#8fd0ff', 0, '#4a90c2', R * 0.015);
+      E(ex, ey, ew, eh, ink);
+      if (P.iris) { g.save(); g.beginPath(); g.ellipse(ex, ey, ew, eh, 0, 0, TAU); g.clip(); E(ex, ey + eh * 0.55, ew * 0.85, eh * 0.55, P.iris); g.restore(); }
+      if (mood === 'sick') { g.save(); g.beginPath(); g.ellipse(ex, ey, ew * 1.1, eh * 1.1, 0, 0, TAU); g.clip(); g.fillStyle = P.base; g.fillRect(ex - ew * 1.3, ey - eh * 1.3, ew * 2.6, eh * 1.25); g.restore(); line(ex - ew, ey - eh * 0.05, ex + ew, ey - eh * 0.05, lidC, R * 0.05); }
+      // brillos: uno grande y otro pequeño
+      E(ex - ew * 0.32, ey - eh * (mood === 'sick' ? -0.2 : 0.38), ew * 0.4, ew * 0.4, '#ffffff');
+      E(ex + ew * 0.35, ey + eh * 0.4, ew * 0.17, ew * 0.17, 'rgba(255,255,255,0.85)');
+      if (faceDark) E(ex, ey, ew, eh, null, 0, lidC, R * 0.03);
+      if (mood === 'sad' && sadness) E(outer - s * ew * 0.4, ey + eh * 1.3 + ((t * 30) % 8), ew * 0.24, ew * 0.34, '#9fd6ff', 0, INK, R * 0.02);
     }
-    if (stage === 4) E(ex, ey, R * 0.22, R * 0.22, 'rgba(255,255,255,0.12)', 0, '#3b2a1c', R * 0.035);
+    if (stage === 4) E(ex, ey, R * 0.22, R * 0.22, 'rgba(255,255,255,0.12)', 0, INK, R * 0.04);
   }
-  if (stage === 4) line(hx + fo - R * 0.14, hy, hx + fo + R * 0.14, hy, '#3b2a1c', R * 0.035);
-  for (const s of [-1, 1]) E(hx + fo + s * R * 0.6, hy + R * 0.32, R * 0.13, R * 0.07, 'rgba(225,95,95,0.22)');
+  if (stage === 4) line(hx + fo - R * 0.14, hy, hx + fo + R * 0.14, hy, INK, R * 0.04);
+  for (const s of [-1, 1]) E(hx + fo + s * R * 0.62, hy + R * 0.3, R * 0.13, R * 0.075, 'rgba(232,80,110,0.32)');
 }
 
 /* ---------- Hocico (nariz brillante y sonrisa curvada) ---------- */
@@ -406,13 +424,13 @@ function drawRuff(P, hx, hy, R, hw, hh) {
 /* ---------- Cabeza ---------- */
 function headPts(id, P, hx, hy, hw, hh) {
   const r = [[hx, hy - hh], [hx + hw * 0.62, hy - hh * 0.9], [hx + hw * 0.96, hy - hh * 0.32], [hx + hw * 1.02, hy + hh * 0.18]];
-  if (!SMOOTH.includes(id)) r.push([hx + hw * 1.17, hy + hh * 0.4, 0.05], [hx + hw * 0.96, hy + hh * 0.47, 0.6], [hx + hw * 1.08, hy + hh * 0.66, 0.05], [hx + hw * 0.8, hy + hh * 0.72, 0.7]);
+  if (!P.smooth) r.push([hx + hw * 1.17, hy + hh * 0.4, 0.05], [hx + hw * 0.96, hy + hh * 0.47, 0.6], [hx + hw * 1.08, hy + hh * 0.66, 0.05], [hx + hw * 0.8, hy + hh * 0.72, 0.7]);
   else r.push([hx + hw * 0.9, hy + hh * 0.66]);
   r.push([hx + hw * 0.45, hy + hh * 0.96], [hx, hy + hh * 1.0]);
   return mirrorClose(r, hx);
 }
 function drawHead(id, stage, hx, hy, R, o) {
-  const P = BREEDS[id];
+  const P = ensureBreed(id);
   const hw = R * (P.headW || 1.03), hh = R * (P.headH || 0.95);
   const fo = (o.facing || 0) * R * 0.14;
   drawRuff(P, hx, hy, R, hw, hh);
@@ -448,14 +466,14 @@ function drawLeg(P, lx, top, bot, R, paws) {
   g.beginPath(); crPath(pts); g.fillStyle = P.base; g.fill();
   g.save(); g.beginPath(); crPath(pts); g.clip();
   if (paws !== P.base) { g.fillStyle = paws; g.fillRect(lx - R, bot - R * 0.24, 2 * R, R); }
-  g.fillStyle = 'rgba(70,35,15,0.18)'; g.fillRect(lx + w * 0.35, top, R, bot - top);
+  g.fillStyle = 'rgba(50,16,46,0.24)'; g.fillRect(lx + w * 0.35, top, R, bot - top);
   g.restore();
-  g.beginPath(); crPath(pts.slice(1).concat([pts[0]]), false); g.strokeStyle = INK; g.lineWidth = R * 0.05; g.lineJoin = 'round'; g.lineCap = 'round'; g.stroke();
+  g.beginPath(); crPath(pts.slice(1).concat([pts[0]]), false); g.strokeStyle = INK; g.lineWidth = R * 0.072; g.lineJoin = 'round'; g.lineCap = 'round'; g.stroke();
   for (const d of [-0.3, 0.3]) line(lx + w * d * 1.4, bot - R * 0.01, lx + w * d * 1.4, bot - R * 0.09, 'rgba(43,26,16,0.55)', R * 0.025);
 }
 
 function drawDog(id, stage, x, baseY, o) {
-  const P = BREEDS[id];
+  const P = ensureBreed(id);
   const size = stage <= 1 ? 1 + ((P.size || 1) - 1) * 0.4 : (P.size || 1);
   const R = STAGE_R[stage] * size;
   const t = o.t, f = o.facing || 0;
@@ -467,10 +485,11 @@ function drawDog(id, stage, x, baseY, o) {
   else if (o.mood === 'happy') bob = -Math.abs(Math.sin(t * 7)) * R * 0.15;
   else bob = Math.sin(t * 2.4) * R * 0.025;
 
-  const bw = R * [0.8, 0.8, 0.9, 1.02, 1.02][stage] * kw, bh = R * [0.72, 0.72, 0.8, 0.92, 0.9][stage] * kh;
-  const leg = R * 0.16 * kl;
+  const lying = !!o.lying;
+  const bw = R * [0.8, 0.8, 0.9, 1.02, 1.02][stage] * kw * (lying ? 1.12 : 1), bh = R * [0.72, 0.72, 0.8, 0.92, 0.9][stage] * kh * (lying ? 0.62 : 1);
+  const leg = lying ? 0 : R * 0.16 * kl;
   const bodyCy = baseY - leg - bh * 0.85 + bob * 0.4;
-  const hx = x + f * R * 0.08, hy = bodyCy - bh * 0.62 - R * 0.62 + bob + (stage === 4 ? R * 0.06 : 0);
+  const hx = x + f * R * 0.08, hy = lying ? baseY - R * 0.78 + bob : bodyCy - bh * 0.62 - R * 0.62 + bob + (stage === 4 ? R * 0.06 : 0);
   const paws = P.paws || P.base;
 
   E(x, baseY, bw * 1.25, R * 0.13, 'rgba(40,20,10,0.16)');
@@ -501,10 +520,11 @@ function drawDog(id, stage, x, baseY, o) {
   const gear = o.gear || {};
   if (gear.coat) drawCoat(gear.coat, x, bodyCy, bw, bh, bpts, R);
 
-  // patas delanteras
+  // patas delanteras (tumbado: solo asoman las manos)
+  if (lying) for (const s of [-1, 1]) shape(blobPts(x + s * R * 0.42, baseY - R * 0.08, R * 0.2, R * 0.12, s + 1, 6), P.paws || (has(P, 'chest') ? '#ffffff' : P.base), R, R * 0.05, null, 0.4);
   const step = o.moving ? Math.sin(t * (stage === 4 ? 6 : 9)) * R * 0.06 : 0;
   const lift = o.mood === 'happy' && !o.moving ? Math.max(0, Math.sin(t * 10)) * R * 0.12 : 0;
-  for (const s of [-1, 1]) {
+  if (!lying) for (const s of [-1, 1]) {
     const lx = x + s * bw * 0.34 + f * R * 0.05;
     const bot = baseY - R * 0.01 - (s === 1 ? lift : 0) - (o.moving ? Math.max(0, s * step) : 0);
     drawLeg(P, lx, bodyCy - bh * 0.1, bot, R, P.paws || (has(P, 'chest') ? '#ffffff' : P.base));
@@ -518,7 +538,7 @@ function drawDog(id, stage, x, baseY, o) {
   const collar = gear.collar || (stage >= 2 ? { color: P.collar, kind: 'plain' } : null);
   if (collar) drawCollar(collar, P, hx, cy, R, stage);
   if (gear.head && gear.head.kind !== 'bandana') drawHeadGear(gear.head, hx, hy, R, P, f * R * 0.14);
-  if (stage === 4) {
+  if (stage === 4 && !lying) {
     const cx = x - side * bw * 1.15;
     const cane = () => { g.moveTo(cx, baseY); g.lineTo(cx, bodyCy - bh * 0.35); g.arc(cx + side * R * 0.12, bodyCy - bh * 0.35, R * 0.12, Math.PI, 0, side === -1); };
     path(cane, null, INK, R * 0.12); path(cane, null, '#a0703f', R * 0.065);

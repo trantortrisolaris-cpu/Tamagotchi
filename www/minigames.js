@@ -16,7 +16,7 @@ function floatText(m, x, y, txt, color = '#fff3dc') { m.floats.push({ x, y, txt,
 function drawFloats(m, dt) {
   for (const f of m.floats) { f.life -= dt; f.y -= 22 * dt; }
   m.floats = m.floats.filter(f => f.life > 0);
-  g.textAlign = 'center'; g.font = 'bold 13px Georgia, serif';
+  g.textAlign = 'center'; g.font = 'bold 13px "Trebuchet MS", Verdana, sans-serif';
   for (const f of m.floats) {
     g.globalAlpha = Math.min(1, f.life * 1.5);
     g.lineWidth = 3; g.strokeStyle = INK; g.strokeText(f.txt, f.x, f.y);
@@ -25,7 +25,7 @@ function drawFloats(m, dt) {
   g.globalAlpha = 1; g.textAlign = 'left';
 }
 function hudText(txt, x, y, align = 'left', size = 13) {
-  g.font = `bold ${size}px Georgia, serif`; g.textAlign = align;
+  g.font = `bold ${size}px "Trebuchet MS", Verdana, sans-serif`; g.textAlign = align;
   g.lineWidth = 3.5; g.strokeStyle = INK; g.strokeText(txt, x, y);
   g.fillStyle = '#fff3dc'; g.fillText(txt, x, y); g.textAlign = 'left';
 }

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#2b1d4e" />
+  <meta name="theme-color" content="#140c12" />
   <title>Huellitas</title>
   <link rel="icon" type="image/png" href="icon.png" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
@@ -43,10 +43,38 @@
         <button class="act" data-act="play"><span>🎾</span>Jugar</button>
         <button class="act" data-act="train"><span>💪</span>Entrenar</button>
         <button class="act" data-act="walk"><span>🚶</span>Pasear</button>
-        <button class="act" data-act="clean"><span>🧽</span>Bañar</button>
+        <button class="act" data-act="clean"><span>🧽</span>Limpiar<i id="cleanBadge" class="badge hidden"></i></button>
         <button class="act" data-act="medicine"><span>💊</span>Medicina</button>
         <button class="act" data-act="lights"><span id="lightIcon">🌙</span><b id="lightLbl">Dormir</b></button>
         <button class="act" data-act="shop"><span>🛒</span>Tienda</button>
+        <button class="act" data-act="friends"><span>🐾</span>Amigos<i id="friendBadge" class="badge on hidden">●</i></button>
+      </div>
+
+      <div class="panel hidden" id="p-clean">
+        <button class="act game" data-clean="bath"><span>🛁</span><b>Bañar al perro</b><small>Higiene al 100 %</small></button>
+        <button class="act game" data-clean="poop"><span>💩</span><b>Recoger las cacas</b><small id="scoopInfo"></small></button>
+        <button class="act back" data-back>↩ Volver</button>
+      </div>
+
+      <div class="panel hidden" id="p-friends">
+        <div class="gtext" id="frText"></div>
+        <div id="frIdle" class="frbox">
+          <button class="act" id="frCreate"><span>🏡</span><b>Crear quedada</b><small>Invita a un amigo</small></button>
+          <button class="act" id="frJoinShow"><span>🔑</span><b>Unirme</b><small>Tengo un código</small></button>
+          <div id="frJoinRow" class="hidden">
+            <input id="frCode" maxlength="4" placeholder="CÓDIGO" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+            <button class="act" id="frJoin">Entrar</button>
+          </div>
+        </div>
+        <div id="frWait" class="frbox hidden">
+          <div class="frcode"><small>Código de la quedada</small><b id="frCodeShow">----</b></div>
+        </div>
+        <div id="frOn" class="frbox hidden">
+          <button class="act" id="frPlay"><span>⚽</span><b>Jugar juntos</b><small>¡A por la pelota!</small></button>
+          <button class="act" id="frBreed"><span>💕</span><b>Tener cachorros</b><small id="frBreedInfo"></small></button>
+        </div>
+        <button class="act back" id="frLeave">👋 Despedirse</button>
+        <button class="act back" data-back id="frBack">↩ Volver</button>
       </div>
 
       <div class="panel hidden" id="p-food"></div>
@@ -126,6 +154,30 @@
     </div>
   </div>
 
+  <!-- Propuesta de cachorros -->
+  <div class="overlay hidden" id="breedAsk">
+    <div class="card">
+      <h2>¿Cachorros?</h2>
+      <canvas id="breedAskCanvas" width="220" height="110"></canvas>
+      <p id="breedAskText"></p>
+      <button id="breedYes" class="primary">¡Sí!</button>
+      <button id="breedNo">Ahora no</button>
+    </div>
+  </div>
+
+  <!-- Camada -->
+  <div class="overlay hidden" id="litter">
+    <div class="card">
+      <h2>¡Han nacido cachorros!</h2>
+      <div id="litterPups"></div>
+      <p id="litterText"></p>
+      <label class="name-lbl">Ponle nombre al tuyo
+        <input id="litterName" maxlength="12" placeholder="Nombre del cachorro" autocomplete="off" />
+      </label>
+      <button id="litterOk" class="primary" disabled>Llevármelo a casa</button>
+    </div>
+  </div>
+
   <!-- Tienda -->
   <div class="overlay hidden" id="shop">
     <div class="card shop">
@@ -163,7 +215,10 @@
         <li><b>Tienda</b>: comida mejor (más afinidad), collares, abrigos, gorros, juguetes y cosas para su casa.</li>
         <li>La <b>hora y el clima</b> son los reales de <b>Madrid</b>. Con frío necesita abrigo; con lluvia, chubasquero. El jardín cambia con las estaciones.</li>
         <li><b>Pasear</b>: camina con el móvil y tu perro andará contigo. Meta: 3000 pasos al día.</li>
-        <li>De noche (22:00–7:00, hora de Madrid) se duerme solo. Toca a tu perro para acariciarlo.</li>
+        <li><b>Limpiar</b>: puedes <b>bañarlo</b> (sube la higiene) o <b>recoger sus cacas</b> del jardín (si se acumulan se pone malo).</li>
+        <li><b>Dormir</b>: al llegar la noche (22:00–7:00, hora de Madrid) o si se queda sin energía, se va a su cojín a dormir. Si lo despiertas de noche, al rato vuelve a la cama. Toca a tu perro para acariciarlo.</li>
+        <li><b>Amigos 🐾</b>: crea una quedada y pásale el código a un amigo (cada uno en su móvil, con internet). Su perro aparecerá en tu jardín: podéis acariciaros los perros y <b>jugar juntos</b> a por la pelota.</li>
+        <li><b>Cachorros 💕</b>: si los dos perros son <b>adultos</b>, uno <b>macho</b> y otro <b>hembra</b>, sanos, despiertos y con afinidad 40 o más, pueden tener cachorros (una vez al día). Cada jugador se lleva uno a su <b>familia</b>; desde el menú ⚙️ puedes elegir a quién cuidar.</li>
         <li>Fases de vida: <b>cachorro → joven</b> (nivel 5) <b>→ adulto</b> (nivel 12) <b>→ abuelito</b> (nivel 25).</li>
       </ul>
       <button id="btnCloseHelp" class="primary">Entendido</button>
@@ -175,5 +230,6 @@
   <script src="shop.js"></script>
   <script src="minigames.js"></script>
   <script src="game.js"></script>
+  <script src="social.js"></script>
 </body>
 </html>
