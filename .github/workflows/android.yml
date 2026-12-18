@@ -40,6 +40,20 @@ jobs:
           sed -i 's/<activity/<activity android:screenOrientation="portrait"/' android/app/src/main/AndroidManifest.xml
           npx cap sync android
 
+      - name: Icono de la app y podómetro nativo
+        run: |
+          # icono (lanzador clásico, redondo y adaptativo)
+          cp -r native/android/res/. android/app/src/main/res/
+          rm -f android/app/src/main/res/drawable-v24/ic_launcher_foreground.xml
+          # plugin StepCounter: cuenta pasos con la pantalla bloqueada
+          MA=$(find android/app/src/main/java -name MainActivity.java)
+          PKG=$(sed -n 's/^package \(.*\);/\1/p' "$MA")
+          sed "s/^package .*;/package $PKG;/" native/android/StepCounterPlugin.java > "$(dirname "$MA")/StepCounterPlugin.java"
+          sed -i 's/super.onCreate(savedInstanceState);/registerPlugin(StepCounterPlugin.class);\n        super.onCreate(savedInstanceState);/' "$MA"
+          grep -q 'registerPlugin(StepCounterPlugin.class)' "$MA"
+          sed -i 's#</manifest>#    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />\n</manifest>#' android/app/src/main/AndroidManifest.xml
+          cat "$MA"
+
       - name: Usar keystore fija (permite actualizar sin desinstalar)
         run: |
           if keytool -list -keystore keystore/debug.keystore -storepass android -alias androiddebugkey >/dev/null; then

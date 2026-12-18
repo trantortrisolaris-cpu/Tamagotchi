@@ -187,11 +187,12 @@ function toAway(s, reason, ts = Date.now()) {
   const hours = 12 + Math.random() * 12;
   s.history = (s.history || []).concat([{ name: s.name, species: s.species, level: s.level, born: s.born, left: ts, reason }]).slice(-12);
   s.away = { name: s.name, species: s.species, reason, since: ts, nextAt: ts + hours * 3600e3, shown: false };
-  s.species = null; s.sleeping = false; s.sick = false; s.poops = 0;
+  s.species = null; s.sleeping = false; s.sick = false; s.poops = 0; s.walk = null;
 }
 
 function tick() {
   if (!S) return;
+  pollNativeSteps();
   const now = Date.now();
   dailyVisit(now);
   if (S.away) {
@@ -268,7 +269,7 @@ function hatch() {
   A.flashUntil = performance.now() + 900;
   A.happyUntil = performance.now() + 3000;
   burst('heart', 8); sfx('evolve');
-  toast(`¡${S.name} se ha despertado! Es un ${BREEDS[S.species].label}. Aún no te conoce: gánate su confianza.`, 4500);
+  toast(`¡${S.name} se ha despertado! Aún no te conoce: gánate su confianza.`, 4500);
   updateUI();
 }
 
@@ -374,41 +375,74 @@ function trainHit() {
   } else $('#trainText').textContent = `${msg} Intento ${T.tries + 1}/3`;
 }
 
-/* ---------------- Podómetro (acelerómetro) ---------------- */
-const STEP = { avg: 9.8, last: 0, above: false, sensor: false, walkSteps: 0, wakeLock: null, permAsked: false };
+/* ---------------- Podómetro ----------------
+   En el APK de Android se usa el contador de pasos por hardware (plugin nativo
+   StepCounter): sigue contando con la pantalla bloqueada o la app cerrada, y al
+   volver se suman los pasos del paseo. En el navegador se usa el acelerómetro,
+   que solo cuenta con la app abierta. */
+const STEP = { avg: 9.8, last: 0, above: false, sensor: false, wakeLock: null, permAsked: false, native: false };
+const NATIVE_STEPS = !!(window.Capacitor && typeof window.Capacitor.nativePromise === 'function' &&
+  (window.Capacitor.PluginHeaders || []).some(h => h.name === 'StepCounter'));
+const stepPlugin = (method) => window.Capacitor.nativePromise('StepCounter', method, {});
 
 function onMotion(e) {
   const a = e.accelerationIncludingGravity;
   if (!a || a.x == null) return;
   STEP.sensor = true;
+  if (STEP.native) return;
   const m = Math.hypot(a.x, a.y, a.z);
   STEP.avg = STEP.avg * 0.97 + m * 0.03;
   const d = m - STEP.avg;
   const now = performance.now();
-  if (!STEP.above && d > 1.4 && now - STEP.last > 300) { STEP.above = true; STEP.last = now; onStep(); }
+  if (!STEP.above && d > 1.4 && now - STEP.last > 300) { STEP.above = true; STEP.last = now; if (!S || !S.sleeping) addSteps(1); }
   else if (STEP.above && d < 0.2) STEP.above = false;
 }
 
-function onStep() {
-  if (!hasDog() || S.stage === 0 || S.sleeping) return;
+function addSteps(n) {
+  if (!hasDog() || S.stage === 0 || !(n > 0)) return;
   if (S.stepsDay !== todayKey()) { S.stepsDay = todayKey(); S.stepsToday = 0; S.goalDone = false; }
-  S.stepsToday++; S.stepsTotal++; STEP.walkSteps++;
-  S.fitness = clamp(S.fitness + 0.06);
-  S.hunger = clamp(S.hunger - 0.01);
-  S.energy = clamp(S.energy - 0.006);
-  S.happy = clamp(S.happy + 0.01);
-  S.affinity = clamp(S.affinity + 0.005);
-  S.xp += 0.05;
-  if (++S.stepCoin >= 100) { S.stepCoin = 0; S.coins++; }
+  const before = S.stepsToday;
+  S.stepsToday += n; S.stepsTotal += n;
+  if (S.walk) S.walk.steps += n;
+  S.fitness = clamp(S.fitness + 0.06 * n);
+  S.hunger = clamp(S.hunger - 0.01 * n);
+  S.energy = clamp(S.energy - 0.006 * n);
+  S.happy = clamp(S.happy + 0.01 * n);
+  S.affinity = clamp(S.affinity + 0.005 * n);
+  S.xp += 0.05 * n;
+  S.stepCoin += n;
+  while (S.stepCoin >= 100) { S.stepCoin -= 100; S.coins++; }
   A.walkUntil = performance.now() + 1300;
-  if (S.stepsToday % 50 === 0) { checkLevel(false); save(); }
-  if (S.stepsToday % 500 === 0) { burst('heart', 3); toast(`¡${S.stepsToday} pasos hoy!`); }
+  if (Math.floor(before / 50) !== Math.floor(S.stepsToday / 50)) { checkLevel(false); save(); }
+  if (Math.floor(before / 500) !== Math.floor(S.stepsToday / 500)) { burst('heart', 3); toast(`¡${Math.floor(S.stepsToday / 500) * 500} pasos hoy!`); }
   if (!S.goalDone && S.stepsToday >= STEP_GOAL) {
     S.goalDone = true; addXP(40); S.happy = clamp(S.happy + 20); S.coins += 30; addAffinity(4);
     burst('star', 10); sfx('evolve');
     toast(`¡Objetivo diario de ${STEP_GOAL} pasos cumplido! +40 EXP, +30 🪙`, 3500);
   }
   if (panel === 'walk') updateWalkUI();
+}
+
+// lee el total del contador de hardware y suma la diferencia desde la última lectura
+let pollingSteps = false;
+async function pollNativeSteps() {
+  if (!STEP.native || !S || !S.walk || pollingSteps) return;
+  pollingSteps = true;
+  try {
+    const r = await stepPlugin('getSteps');
+    const total = r && typeof r.steps === 'number' ? r.steps : -1;
+    if (total >= 0 && S.walk) {
+      if (S.walk.last == null || total < S.walk.last) S.walk.last = total; // primera lectura o móvil reiniciado
+      else if (total > S.walk.last) {
+        const d = Math.round(total - S.walk.last);
+        S.walk.last = total;
+        addSteps(d);
+        if (d >= 30) toast(`👣 +${d} pasos mientras tenías el móvil bloqueado. ¡Buen paseo!`, 3500);
+        save();
+      }
+    }
+  } catch (e) { /* sin lectura */ }
+  pollingSteps = false;
 }
 
 async function enableMotion() {
@@ -422,28 +456,50 @@ async function startWalk() {
   if (!canAct()) return;
   if (S.energy < 10) { toast('Está demasiado cansado para pasear.'); sadFor(1200); return; }
   if (!obeys('se deje poner la correa')) return;
-  await enableMotion();
-  STEP.walkSteps = 0;
+  S.walk = { steps: 0, last: null, since: Date.now() };
+  STEP.native = false;
+  if (NATIVE_STEPS) {
+    try {
+      const r = await stepPlugin('start');
+      if (r && r.available && r.granted) { STEP.native = true; if (r.steps >= 0) S.walk.last = r.steps; }
+      else if (r && r.available) toast('Sin permiso de «Actividad física» solo contará pasos con la pantalla encendida.', 4000);
+    } catch (e) { /* sin plugin */ }
+  }
+  if (!STEP.native) await enableMotion();
+  save();
   showPanel('walk');
   updateWalkUI();
-  try { if (navigator.wakeLock) STEP.wakeLock = await navigator.wakeLock.request('screen'); } catch (e) { /* sin wake lock */ }
-  setTimeout(() => {
-    if (panel === 'walk' && !STEP.sensor) $('#walkText').textContent = 'No se detecta sensor de movimiento en este dispositivo.';
-  }, 2500);
+  if (!STEP.native) {
+    try { if (navigator.wakeLock) STEP.wakeLock = await navigator.wakeLock.request('screen'); } catch (e) { /* sin wake lock */ }
+    setTimeout(() => {
+      if (panel === 'walk' && !STEP.sensor) $('#walkText').textContent = 'No se detecta sensor de movimiento en este dispositivo.';
+    }, 2500);
+  }
 }
-function endWalk() {
+async function endWalk() {
   if (STEP.wakeLock) { STEP.wakeLock.release().catch(() => {}); STEP.wakeLock = null; }
-  const n = STEP.walkSteps;
+  await pollNativeSteps();
+  const n = S.walk ? S.walk.steps : 0;
+  S.walk = null; STEP.native = false;
   if (n > 0) { happyFor(1500); addAffinity(Math.min(5, n / 200)); toast(`Paseo terminado: ${n} pasos. ¡Qué bien le ha sentado!`); }
-  showPanel('actions'); updateUI();
+  save(); showPanel('actions'); updateUI();
+}
+// al abrir la app con un paseo a medias, se retoma
+async function resumeWalk() {
+  if (!S || !S.walk || !hasDog()) return;
+  if (NATIVE_STEPS) {
+    try { const r = await stepPlugin('start'); STEP.native = !!(r && r.available && r.granted); } catch (e) { STEP.native = false; }
+  }
+  showPanel('walk'); updateWalkUI();
+  pollNativeSteps();
 }
 function updateWalkUI() {
-  $('#walkSteps').textContent = STEP.walkSteps;
+  $('#walkSteps').textContent = S.walk ? S.walk.steps : 0;
   $('#todaySteps').textContent = S.stepsToday;
   $('#goalFill').style.width = Math.min(100, S.stepsToday / STEP_GOAL * 100) + '%';
   $('#walkText').textContent = performance.now() < A.walkUntil
     ? `¡${displayName()} camina contigo!`
-    : 'Lleva el móvil contigo y camina…';
+    : STEP.native ? 'Puedes bloquear el móvil: los pasos se sumarán al volver.' : 'Lleva el móvil contigo y camina…';
 }
 
 function normalize() {
@@ -776,14 +832,16 @@ function showGone() {
   $('#gameOver').classList.remove('hidden');
   a.shown = true; save();
 }
-let arrivalBreed = null;
-function showArrival() {
-  arrivalBreed = randomBreed(S.away && S.away.species);
-  const c = $('#arrivalCanvas');
+function drawPortrait(c, breed) {
   const px = 110 * Math.min(3, window.devicePixelRatio || 1);
   c.width = px; c.height = px;
   const cx = c.getContext('2d'); cx.setTransform(px / 110, 0, 0, px / 110, 0, 0);
-  withCtx(cx, () => drawHead(arrivalBreed, 1, 55, 64, 32, { t: 0, mood: 'happy', facing: 0 }));
+  withCtx(cx, () => drawHead(breed, 1, 55, 64, 32, { t: 0, mood: 'happy', facing: 0 }));
+}
+let arrivalBreed = null;
+function showArrival() {
+  arrivalBreed = randomBreed(S.away && S.away.species);
+  drawPortrait($('#arrivalCanvas'), arrivalBreed);
   $('#arrivalBreed').textContent = `Es un cachorro de ${BREEDS[arrivalBreed].label}`;
   $('#arrivalName').value = '';
   $('#btnWelcome').disabled = true;
@@ -848,11 +906,28 @@ function buy(id) {
   save(); renderShop(); updateUI();
 }
 
-/* --- Pantalla inicial --- */
+/* --- Pantalla inicial: primero ves qué perro te ha tocado y luego le pones nombre --- */
+const PENDING_KEY = 'huellitas-pending-breed';
+function meetDog() {
+  let breed = localStorage.getItem(PENDING_KEY);
+  if (!BREEDS[breed]) { breed = randomBreed(); localStorage.setItem(PENDING_KEY, breed); }
+  drawPortrait($('#startCanvas'), breed);
+  $('#startBreed').textContent = `¡Te ha tocado un cachorro de ${BREEDS[breed].label}!`;
+  $('#startIntro').classList.add('hidden'); $('#startMeet').classList.remove('hidden');
+  sfx('evolve');
+  setTimeout(() => $('#nameInput').focus(), 300);
+}
+function resetStartScreen() {
+  $('#nameInput').value = ''; $('#btnStart').disabled = true;
+  $('#startIntro').classList.remove('hidden'); $('#startMeet').classList.add('hidden');
+  $('#startScreen').classList.remove('hidden');
+}
 function startGame() {
   const name = $('#nameInput').value.trim();
-  if (!name) return;
-  S = Object.assign(newOwner(), dogFields(randomBreed(), name));
+  const breed = localStorage.getItem(PENDING_KEY);
+  if (!name || !BREEDS[breed]) return;
+  localStorage.removeItem(PENDING_KEY);
+  S = Object.assign(newOwner(), dogFields(breed, name));
   S.lastVisitDay = todayKey(); S.lastVisitTs = Date.now();
   Object.assign(A, { x: 160, targetX: 160, particles: [] });
   save();
@@ -921,6 +996,8 @@ function bind() {
 
   $('#nameInput').addEventListener('input', () => { $('#btnStart').disabled = !$('#nameInput').value.trim(); });
   $('#btnStart').onclick = startGame;
+  $('#btnMeet').onclick = meetDog;
+  $('#nameInput').addEventListener('keydown', e => { if (e.key === 'Enter') startGame(); });
   $('#btnRestart').onclick = () => { $('#gameOver').classList.add('hidden'); showPanel('away'); updateUI(); };
   $('#arrivalName').addEventListener('input', () => { $('#btnWelcome').disabled = !$('#arrivalName').value.trim(); });
   $('#btnWelcome').onclick = welcomeDog;
@@ -961,8 +1038,7 @@ function bind() {
   $('#btnReset').onclick = () => {
     if (!confirm('¿Seguro que quieres empezar de cero? Perderás a tu perro, tus monedas y tus cosas.')) return;
     localStorage.removeItem(SAVE_KEY); S = null; MG = null;
-    $('#menu').classList.add('hidden'); $('#nameInput').value = ''; $('#btnStart').disabled = true;
-    $('#startScreen').classList.remove('hidden');
+    $('#menu').classList.add('hidden'); resetStartScreen();
   };
 
   window.addEventListener('devicemotion', onMotion);
@@ -987,6 +1063,7 @@ function init() {
   if (S) {
     $('#startScreen').classList.add('hidden');
     tick(); updateUI();
+    resumeWalk();
   }
   setInterval(tick, 1000);
   requestAnimationFrame(frame);

@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#2b1d4e" />
   <title>Huellitas</title>
+  <link rel="icon" type="image/png" href="icon.png" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -87,11 +89,18 @@
   <div class="overlay" id="startScreen">
     <div class="card">
       <h1>🐾 Huellitas</h1>
-      <p>En la protectora hay un cachorro esperando un hogar. No sabrás de qué raza es hasta que lo conozcas…</p>
-      <label class="name-lbl">¿Cómo lo vas a llamar?
-        <input id="nameInput" maxlength="12" placeholder="Nombre de tu perro" autocomplete="off" />
-      </label>
-      <button id="btnStart" class="primary" disabled>¡Adoptar!</button>
+      <div id="startIntro">
+        <p>En la protectora hay un cachorro esperando un hogar. No sabrás de qué raza es hasta que lo conozcas…</p>
+        <button id="btnMeet" class="primary">Conocer a mi cachorro</button>
+      </div>
+      <div id="startMeet" class="hidden">
+        <canvas id="startCanvas" width="110" height="110"></canvas>
+        <p id="startBreed"></p>
+        <label class="name-lbl">¿Cómo lo vas a llamar?
+          <input id="nameInput" maxlength="12" placeholder="Nombre de tu perro" autocomplete="off" />
+        </label>
+        <button id="btnStart" class="primary" disabled>¡Adoptar!</button>
+      </div>
     </div>
   </div>
 

@@ -215,7 +215,9 @@ header { display: flex; justify-content: space-between; align-items: center; }
 .shop-item .buy button:disabled { opacity: .45; }
 .shop-item .buy small { font-size: .68rem; opacity: .75; }
 .shop-item .owned { font-size: .8rem; font-weight: 700; color: #3f7d3a; white-space: nowrap; }
-#arrivalCanvas { width: 110px; height: 110px; align-self: center; }
+#arrivalCanvas, #startCanvas { width: 110px; height: 110px; align-self: center; }
+#startIntro, #startMeet { display: flex; flex-direction: column; gap: 12px; }
+#startBreed { font-weight: 700; }
 #arrivalBreed { font-weight: 700; }
 .hist { text-align: left; padding-left: 18px; margin: 4px 0 0; font-size: .82rem; }
 #menuInfo h3 { margin: 10px 0 0; font-family: var(--script); color: var(--wine); font-size: 1.3rem; }

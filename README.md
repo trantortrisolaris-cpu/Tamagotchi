@@ -7,7 +7,8 @@ Chihuahua, Teckel, Husky Siberiano, Corgi, Carlino, Dálmata, Border Collie, Shi
 Yorkshire, Schnauzer, Bóxer, Rottweiler, Dóberman, Cocker Spaniel, Galgo, San Bernardo y Shih Tzu.
 
 ## Adopción
-Solo eliges el **nombre**: la raza del cachorro es **aleatoria**. Empieza dormido en su cesta (tócala para despertarlo).
+La raza del cachorro es **aleatoria**: primero ves qué perro te ha tocado y después le pones nombre.
+Empieza dormido en su cesta (tócala para despertarlo).
 
 ## Fases de vida
 | Fase | Cuándo |
@@ -55,10 +56,13 @@ que caen en otoño y ramas desnudas en invierno; en Navidad hay luces en la casa
 Para probar escenarios: `index.html?hour=21.5&weather=snow&season=winter&temp=-2&date=1-15`.
 
 ## Pasear
-Usa el **acelerómetro** del móvil como podómetro. Camina con la app abierta y tu perro andará contigo.
-Los pasos suben su **Forma**. La meta diaria es 3000 pasos.
+Pulsa **Pasear** y camina con el móvil: tu perro andará contigo y los pasos suben su **Forma**. La meta
+diaria es 3000 pasos.
 
-> Los pasos solo se cuentan con la app abierta en primer plano.
+En el **APK de Android** se usa el contador de pasos del propio móvil (plugin nativo `StepCounter`), que
+sigue contando con la **pantalla bloqueada** o la app cerrada: al volver a abrirla se suman los pasos del
+paseo. La primera vez pide el permiso de *Actividad física*. Si lo deniegas, o en el navegador, se usa el
+acelerómetro y solo cuenta con la app abierta.
 
 ## Descargar el APK
 Cada push a `main` compila el APK con GitHub Actions y lo publica en la release **`latest`**
@@ -79,6 +83,9 @@ www/shop.js        catálogo de la tienda
 www/minigames.js   minijuegos (¡Al vuelo!, Agility, ¿Dónde está el hueso?)
 www/game.js        lógica, afinidad, simulación, podómetro, tienda e interfaz
 ```
+
+`native/android/` contiene lo que el workflow añade al proyecto Android generado: el plugin
+`StepCounterPlugin.java` y los iconos de la app (`res/mipmap-*`).
 
 Para añadir una raza, crea una entrada en `BREEDS` (`www/dogs.js`) combinando orejas
 (`erect`, `bat`, `fold`, `rose`, `floppy`, `long`, `fluffy`, `curly`), hocico (`normal`, `long`,
