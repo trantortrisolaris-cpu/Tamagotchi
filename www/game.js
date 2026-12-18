@@ -1,14 +1,16 @@
 'use strict';
 /* =========================================================
    Huellitas — mascota virtual de perros
-   (el catálogo de razas y su dibujo están en dogs.js)
+   dogs.js: razas y dibujo · scene.js: escenario, hora y clima de Madrid
+   shop.js: tienda · minigames.js: minijuegos
    ========================================================= */
 
-const SAVE_KEY = 'huellitas-save-v1';
-const W = 320, H = 240, GROUND = 204;
-const MAX_OFFLINE_MIN = 48 * 60;
+const SAVE_KEY = 'huellitas-save-v2';
+const OLD_SAVE_KEY = 'huellitas-save-v1';
+const MAX_OFFLINE_MIN = 10 * 24 * 60;
 const GROW_LEVEL = { 2: 5, 3: 12, 4: 25 };
 const STEP_GOAL = 3000;
+const LONELY_AFTER_H = 10;
 
 /* ---------------- Estado ---------------- */
 let S = null;
@@ -21,48 +23,122 @@ const A = {
 let panel = 'actions';
 let soundOn = localStorage.getItem('huellitas-sound') !== 'off';
 
-function newState(species, name) {
+function newOwner() {
+  return {
+    v: 2, coins: 60, owned: { pelota: true }, equip: { collar: null, coat: null, head: null }, inv: { galletas: 3 },
+    history: [], away: null, lastVisitDay: '', lastVisitTs: 0, streak: 0, stepCoin: 0,
+  };
+}
+function dogFields(species, name) {
   const now = Date.now();
   return {
-    v: 1, species, name: name || '', stage: 0, hatch: 0,
-    born: now, lastUpdate: now,
-    hunger: 80, happy: 80, energy: 90, hygiene: 100, health: 100, fitness: 70,
-    level: 1, xp: 0, poops: 0, digest: 0,
-    sleeping: false, sick: false, alive: true, awakeOverride: false,
+    species, name: name || '', stage: 0, hatch: 0, born: now, lastUpdate: now, lastSeen: now,
+    hunger: 80, happy: 80, energy: 90, hygiene: 100, health: 100, fitness: 70, affinity: 25,
+    level: 1, xp: 0, poops: 0, digest: 0, petAff: 0, petDay: '',
+    sleeping: false, sick: false, awakeOverride: false, warnedAt: 0,
     stepsToday: 0, stepsDay: todayKey(), stepsTotal: 0, goalDone: false,
   };
 }
-function todayKey() { return new Date().toDateString(); }
+function randomBreed(except) {
+  const ids = Object.keys(BREEDS).filter(id => id !== except);
+  return ids[Math.floor(Math.random() * ids.length)];
+}
+const todayKey = () => madrid().key;
+const hasDog = () => !!(S && !S.away && S.species);
 function save() { if (S) localStorage.setItem(SAVE_KEY, JSON.stringify(S)); }
 function load() {
   try {
     const d = JSON.parse(localStorage.getItem(SAVE_KEY));
-    if (d && d.v === 1 && BREEDS[d.species]) return Object.assign(newState(d.species), d);
-  } catch (e) { /* nada */ }
+    if (d && d.v === 2) {
+      const s = Object.assign(newOwner(), d);
+      if (s.species && !BREEDS[s.species]) s.species = null;
+      if (!s.species && !s.away) return null;
+      return s;
+    }
+    // migración desde la versión anterior
+    const o = JSON.parse(localStorage.getItem(OLD_SAVE_KEY));
+    if (o && o.v === 1 && BREEDS[o.species]) {
+      const s = Object.assign(newOwner(), dogFields(o.species, o.name), o, { v: 2, affinity: 50, lastSeen: Date.now() });
+      if (o.alive === false) toAway(s, 'health');
+      delete s.alive;
+      localStorage.removeItem(OLD_SAVE_KEY);
+      return s;
+    }
+  } catch (e) { /* partida corrupta: se empieza de nuevo */ }
   return null;
 }
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
 const stageName = () => breedStageName(S.species, S.stage);
 const displayName = () => S.name || stageName();
+function gearFor() {
+  const o = {};
+  for (const slot of ['collar', 'coat', 'head']) { const id = S && S.equip[slot]; if (id && ITEM[id]) o[slot] = ITEM[id].gear; }
+  return o;
+}
+const coatItem = () => S && S.equip.coat ? ITEM[S.equip.coat] : null;
+const toyCount = () => TOY_IDS.filter(id => S.owned[id]).length;
+
+/* ---------------- Afinidad ---------------- */
+const AFF_LEVELS = [[80, 'Inseparable'], [60, 'Compañero'], [40, 'Amigo'], [20, 'Tímido'], [0, 'Desconfiado']];
+const affLabel = a => AFF_LEVELS.find(([min]) => a >= min)[1];
+function addAffinity(n) {
+  if (!hasDog()) return;
+  S.affinity = clamp(S.affinity + n);
+}
+// probabilidad de que obedezca: total a partir de 40 de afinidad
+const obeyChance = () => S.affinity >= 40 ? 1 : 0.35 + 0.65 * S.affinity / 40;
+function obeys(what) {
+  if (Math.random() < obeyChance()) return true;
+  const msgs = [`${displayName()} te ignora y se pone a olfatear.`, `${displayName()} no te hace caso…`, `${displayName()} se hace el despistado.`];
+  toast(`${msgs[Math.floor(Math.random() * msgs.length)]} Gana afinidad para que ${what}.`, 3000);
+  sadFor(1400); sfx('no');
+  return false;
+}
+
+/* ---------------- Clima ---------------- */
+function wxEffects() {
+  const coat = coatItem();
+  const warm = coat && coat.warm, rainproof = coat && coat.rain;
+  const e = { happy: 1, hygiene: 1, energy: 1, sick: 0, aff: 0 };
+  const t = WX.temp, k = WX.kind;
+  if (t < 8 && !warm) { e.happy *= 1.35; e.sick += 1; if (t < 4) e.aff -= 0.004; }
+  if ((k === 'rain' || k === 'storm' || k === 'drizzle') && !rainproof && !S.sleeping) e.hygiene *= k === 'drizzle' ? 1.3 : 1.7;
+  if (k === 'storm') e.happy *= 1.3;
+  if (k === 'snow') e.happy *= 0.8;
+  if (t > 30 && !S.owned.piscina) { e.energy *= 1.3; e.happy *= 1.15; }
+  return e;
+}
+function weatherAdvice() {
+  if (!hasDog() || S.stage === 0) return '';
+  const coat = coatItem();
+  if (WX.temp < 8 && !(coat && coat.warm)) return `🥶 Hace ${Math.round(WX.temp)}° en Madrid: ¡ponle un abrigo!`;
+  if (['rain', 'storm', 'drizzle'].includes(WX.kind) && !(coat && coat.rain)) return '🌧️ Llueve: con chubasquero no se pondrá perdido.';
+  if (WX.kind === 'storm') return '⛈️ Hay tormenta y le dan miedo los truenos. ¡Acarícialo!';
+  if (WX.temp > 30 && !S.owned.piscina) return '🥵 Hace mucho calor: se cansa antes.';
+  return '';
+}
 
 /* ---------------- Simulación ---------------- */
-function nightAt(ts) { const h = new Date(ts).getHours(); return h < 7 || h >= 22; }
+function nightAt(ts) { const h = madrid(ts).h; return h < 7 || h >= 22; }
 
-function stepSim(m, ts) {
-  if (!S.alive || S.stage === 0) return;
+function stepSim(m, ts, seenAt, live) {
+  if (!hasDog() || S.stage === 0) return;
   const night = nightAt(ts);
   const old = S.stage === 4;
-  // de noche se duerme solo; por la mañana se despierta si ha descansado
+  const wx = wxEffects();
+  const toys = 1 - 0.06 * Math.max(0, toyCount() - 1);
+  const feeder = S.owned.comedero ? 0.75 : 1;
+  const house = S.owned.caseta ? 0.85 : 1;
   if (night && !S.sleeping && S.energy < 85 && !S.awakeOverride) S.sleeping = true;
   if (!night) S.awakeOverride = false;
   if (S.sleeping) {
-    S.hunger -= 0.07 * m; S.happy -= 0.04 * m; S.hygiene -= 0.05 * m; S.fitness -= 0.01 * m;
-    S.energy += (old ? 0.7 : 0.9) * m;
+    S.hunger -= 0.07 * m * feeder; S.happy -= 0.04 * m; S.hygiene -= 0.05 * m * house; S.fitness -= 0.01 * m;
+    S.energy += (old ? 0.7 : 0.9) * (S.owned.cama ? 1.35 : 1) * m;
     if (S.energy >= 100) { S.energy = 100; if (!night) S.sleeping = false; }
   } else {
-    S.hunger -= 0.18 * m; S.happy -= 0.15 * m;
-    S.energy -= (old ? 0.17 : 0.14) * m;
-    S.hygiene -= (0.14 + 0.2 * S.poops) * m;
+    S.hunger -= 0.18 * m * feeder; S.happy -= 0.15 * m * toys * wx.happy;
+    S.energy -= (old ? 0.17 : 0.14) * m * wx.energy;
+    S.hygiene -= (0.14 * wx.hygiene + 0.2 * S.poops) * m * house;
     S.fitness -= (old ? 0.045 : 0.035) * m;
     S.xp += 0.12 * m;
     if (S.energy <= 0) { S.energy = 0; S.sleeping = true; }
@@ -71,10 +147,10 @@ function stepSim(m, ts) {
   if (S.fitness < 20) S.happy -= 0.05 * m;
 
   if (S.digest > 0 && !S.sleeping && Math.random() < m / 45) { S.digest--; S.poops = Math.min(4, S.poops + 1); }
-  if (!S.sick && (S.poops >= 3 || S.hygiene < 20 || S.hunger < 10 || S.fitness < 8) && Math.random() < m / 90) S.sick = true;
-
+  if (!S.sick && (S.poops >= 3 || S.hygiene < 20 || S.hunger < 10 || S.fitness < 8 || wx.sick) && Math.random() < m / (wx.sick && S.poops < 3 && S.hygiene >= 20 ? 600 : 90)) S.sick = true;
   normalize();
 
+  // salud
   let dh = 0;
   if (S.hunger <= 0) dh -= 0.12;
   if (S.happy <= 0) dh -= 0.05;
@@ -82,65 +158,107 @@ function stepSim(m, ts) {
   if (S.sick) dh -= 0.06;
   if (dh === 0 && S.hunger > 40 && S.happy > 40 && S.hygiene > 30 && S.fitness >= 20) dh = S.fitness > 70 ? 0.4 : 0.3;
   S.health = clamp(S.health + dh * m);
-  if (S.health <= 0) S.alive = false;
+
+  // afinidad: se pierde si lo descuidas o no lo visitas
+  let da = wx.aff;
+  if (S.hunger < 20) da -= 0.015;
+  if (S.happy < 20) da -= 0.015;
+  if (S.hygiene < 15) da -= 0.008;
+  if (S.sick) da -= 0.01;
+  if (!live && ts - seenAt > LONELY_AFTER_H * 3600e3) da -= 0.02;
+  if (da === 0 && !S.sleeping && S.hunger > 60 && S.happy > 60 && S.hygiene > 50) da = 0.002;
+  S.affinity = clamp(S.affinity + da * m);
 }
 
-function simulate(mins, endTs) {
+function simulate(mins, endTs, live) {
   let ts = endTs - mins * 60000;
-  while (mins > 0 && S.alive) {
+  const seenAt = S.lastSeen;
+  while (mins > 0 && hasDog()) {
     const st = Math.min(1, mins);
     ts += st * 60000;
-    stepSim(st, ts);
+    stepSim(st, ts, seenAt, live);
+    if (S.affinity <= 0 || S.health <= 0) { toAway(S, S.health <= 0 ? 'health' : 'affinity', ts); break; }
     mins -= st;
   }
-  checkLevel(true);
+  if (hasDog()) checkLevel(true);
+}
+
+function toAway(s, reason, ts = Date.now()) {
+  const hours = 12 + Math.random() * 12;
+  s.history = (s.history || []).concat([{ name: s.name, species: s.species, level: s.level, born: s.born, left: ts, reason }]).slice(-12);
+  s.away = { name: s.name, species: s.species, reason, since: ts, nextAt: ts + hours * 3600e3, shown: false };
+  s.species = null; s.sleeping = false; s.sick = false; s.poops = 0;
 }
 
 function tick() {
   if (!S) return;
   const now = Date.now();
+  dailyVisit(now);
+  if (S.away) {
+    if (!S.away.shown) showGone();
+    else if (now >= S.away.nextAt && $('#arrival').classList.contains('hidden')) showArrival();
+    if (panel !== 'away') showPanel('away');
+    updateAwayUI();
+    return;
+  }
   const mins = (now - S.lastUpdate) / 60000;
   S.lastUpdate = now;
   if (S.stepsDay !== todayKey()) { S.stepsDay = todayKey(); S.stepsToday = 0; S.goalDone = false; }
   if (mins <= 0) return;
   const offline = mins > 5;
-  const before = offline ? { poops: S.poops, sick: S.sick } : null;
-  simulate(Math.min(mins, MAX_OFFLINE_MIN), now);
-  if (S.stage === 0) { S.hatch += mins * 60 / 90; if (S.hatch >= 1) hatch(); }
-  if (offline && S.alive && S.stage > 0) {
+  const before = offline ? { poops: S.poops, sick: S.sick, aff: S.affinity } : null;
+  simulate(Math.min(mins, MAX_OFFLINE_MIN), now, !offline);
+  if (S.stage === 0 && !S.away) { S.hatch += mins * 60 / 90; if (S.hatch >= 1) hatch(); }
+  if (!document.hidden) S.lastSeen = now;
+  if (S.away) { save(); tick(); return; }
+  if (offline && S.stage > 0) {
     const notes = [];
     if (S.poops > before.poops) notes.push('ha hecho caquita');
     if (S.sick && !before.sick) notes.push('se ha puesto malito');
     if (S.hunger < 30) notes.push('tiene hambre');
     if (S.happy < 30) notes.push('se siente solo');
-    if (S.fitness < 30) notes.push('necesita un paseo');
+    if (S.affinity < before.aff - 2) notes.push('está algo dolido contigo');
     toast(`Mientras no estabas, ${displayName()} ${notes.length ? notes.join(', ') : 'te ha echado de menos'}.`, 4000);
   }
-  if (!S.alive) showGameOver();
+  if (S.stage > 0 && S.affinity < 15 && now - S.warnedAt > 20 * 60e3) {
+    S.warnedAt = now;
+    setTimeout(() => toast(`⚠️ ${displayName()} está pensando en irse. ¡Cuídalo y juega con él!`, 4000), offline ? 4200 : 0);
+  }
   save();
   updateUI();
+}
+
+function dailyVisit(now) {
+  const key = todayKey();
+  if (S.lastVisitDay === key) return;
+  const consecutive = S.lastVisitTs && now - S.lastVisitTs < 48 * 3600e3;
+  S.streak = consecutive ? S.streak + 1 : 1;
+  const coins = 10 + Math.min(5, S.streak - 1) * 2;
+  S.coins += coins;
+  S.lastVisitDay = key; S.lastVisitTs = now;
+  if (hasDog() && S.stage > 0) addAffinity(1.5);
+  setTimeout(() => toast(`🎁 Visita diaria: +${coins} 🪙${S.streak > 1 ? ` (racha de ${S.streak} días)` : ''}`, 3000), 4500);
 }
 
 /* ---------------- Nivel y crecimiento ---------------- */
 const xpNeeded = lvl => 40 + lvl * 25;
 function addXP(n) { S.xp += n; checkLevel(false); }
 function checkLevel(silent) {
-  if (!S || S.stage === 0) return;
+  if (!hasDog() || S.stage === 0) return;
   let up = false;
-  while (S.xp >= xpNeeded(S.level)) { S.xp -= xpNeeded(S.level); S.level++; up = true; }
+  while (S.xp >= xpNeeded(S.level)) { S.xp -= xpNeeded(S.level); S.level++; S.coins += 5 + S.level; up = true; }
   if (!up) return;
   const target = S.level >= GROW_LEVEL[4] ? 4 : S.level >= GROW_LEVEL[3] ? 3 : S.level >= GROW_LEVEL[2] ? 2 : 1;
   if (target > S.stage) {
     S.stage = target;
     A.flashUntil = performance.now() + 2000;
     sfx('evolve'); burst('star', 12);
-    const word = STAGE_WORDS[S.stage];
     toast(target === 4
       ? `${S.name || 'Tu perro'} ya es un abuelito. ¡Toda una vida de cuidados!`
-      : `¡${S.name || 'Tu perro'} ha crecido! Ahora es ${word}.`, 4000);
+      : `¡${S.name || 'Tu perro'} ha crecido! Ahora es ${STAGE_WORDS[S.stage]}.`, 4000);
   } else if (!silent) {
     sfx('level'); burst('star', 6);
-    toast(`¡Sube a nivel ${S.level}!`);
+    toast(`¡Sube a nivel ${S.level}! +${5 + S.level} 🪙`);
   }
 }
 
@@ -150,12 +268,13 @@ function hatch() {
   A.flashUntil = performance.now() + 900;
   A.happyUntil = performance.now() + 3000;
   burst('heart', 8); sfx('evolve');
-  toast(`¡${S.name || stageName()} se ha despertado! Cuídalo bien.`, 3500);
+  toast(`¡${S.name} se ha despertado! Es un ${BREEDS[S.species].label}. Aún no te conoce: gánate su confianza.`, 4500);
+  updateUI();
 }
 
 /* ---------------- Acciones ---------------- */
 function canAct(needAwake = true) {
-  if (!S || !S.alive) return false;
+  if (!hasDog()) return false;
   if (S.stage === 0) { toast('¡Toca la cesta para despertarlo!'); return false; }
   if (needAwake && S.sleeping) { toast('Shhh… está durmiendo.'); return false; }
   return true;
@@ -163,33 +282,41 @@ function canAct(needAwake = true) {
 const happyFor = ms => { A.happyUntil = performance.now() + ms; };
 const sadFor = ms => { A.sadUntil = performance.now() + ms; };
 
-function feed(kind) {
+const FOOD_MAIN = { hunger: 25, happy: 3, aff: 0.5, xp: 4 };
+function feed(id) {
   if (!canAct()) return;
-  if (kind !== 'treat' && S.hunger >= 95) { toast('¡No tiene hambre!'); sadFor(1200); sfx('no'); return; }
-  if (kind === 'main')  { S.hunger += 25; S.happy += 3; addXP(4); }
-  if (kind === 'treat') { S.hunger += 6; S.happy += 15; S.health -= 2; S.fitness -= 1; addXP(2); }
-  if (kind === 'cake')  { S.hunger += 35; S.happy += 20; S.health -= 8; S.hygiene -= 5; S.fitness -= 4; addXP(3); }
+  const fx = id === 'main' ? FOOD_MAIN : ITEM[id].fx;
+  if (id !== 'main' && !(S.inv[id] > 0)) { toast('No te quedan. ¡Cómpralo en la tienda!'); openShop('food'); return; }
+  if (fx.hunger > 10 && S.hunger >= 95) { toast('¡No tiene hambre!'); sadFor(1200); sfx('no'); return; }
+  if (id !== 'main') S.inv[id]--;
+  S.hunger += fx.hunger || 0; S.happy += fx.happy || 0; S.health += fx.health || 0;
+  S.hygiene += fx.hygiene || 0; S.fitness += fx.fitness || 0;
+  addAffinity(S.hunger < 60 ? fx.aff : fx.aff * 0.5);
+  addXP(fx.xp || 0);
   S.digest += 1;
   normalize();
-  A.eating = { kind, t0: performance.now() };
+  A.eating = { kind: { galletas: 'treat', pastel: 'cake' }[id] || 'main', t0: performance.now() };
   A.targetX = A.x;
   happyFor(2200); sfx('eat');
+  if (fx.aff >= 2) burst('heart', Math.round(fx.aff));
   showPanel('actions'); updateUI();
 }
 
 function clean() {
   if (!canAct(false)) return;
   if (S.poops === 0 && S.hygiene > 90) { toast('¡Ya está limpio!'); return; }
-  S.poops = 0; S.hygiene = 100; addXP(3);
+  if (S.hygiene <= 90 && !S.sleeping && !obeys('se deje bañar')) return;
+  const bathed = S.hygiene <= 90;
+  S.poops = 0; S.hygiene = 100; addXP(3); if (bathed) addAffinity(0.5);
   burst('bubble', 14); happyFor(1500); sfx('clean');
-  toast('¡Todo limpio!');
+  toast(bathed ? '¡Bañado y oliendo a limpio!' : '¡Todo recogido!');
   updateUI();
 }
 
 function medicine() {
   if (!canAct(false)) return;
   if (!S.sick) { toast('No está enfermo… ¡y no le gusta la medicina!'); S.happy = clamp(S.happy - 5); sadFor(1500); sfx('no'); updateUI(); return; }
-  S.sick = false; S.health = clamp(S.health + 20);
+  S.sick = false; S.health = clamp(S.health + 20); addAffinity(1);
   burst('star', 5); sfx('level');
   toast('¡Se siente mucho mejor!');
   updateUI();
@@ -197,6 +324,7 @@ function medicine() {
 
 function lights() {
   if (!canAct(false)) return;
+  if (!S.sleeping && S.energy > 60 && !obeys('se vaya a dormir cuando se lo pides')) return;
   S.sleeping = !S.sleeping;
   if (S.sleeping) { toast('Buenas noches…'); if (panel === 'walk') endWalk(); }
   else {
@@ -207,44 +335,15 @@ function lights() {
   sfx('click'); updateUI();
 }
 
-/* --- Minijuego: ¿hacia dónde mirará? --- */
-const G = { round: 0, wins: 0, busy: false };
-function startPlay() {
-  if (!canAct()) return;
-  if (S.energy < 15) { toast('Está demasiado cansado para jugar.'); sadFor(1200); return; }
-  G.round = 0; G.wins = 0; G.busy = false;
-  showPanel('game'); setGameText();
-}
-function setGameText() { $('#gameText').textContent = `Ronda ${G.round + 1}/5 · Aciertos: ${G.wins} — ¿Hacia dónde mirará?`; }
-function guess(dir) {
-  if (G.busy) return;
-  G.busy = true;
-  const real = Math.random() < 0.5 ? -1 : 1;
-  A.facing = real; A.forcedFacingUntil = performance.now() + 900;
-  A.targetX = A.x;
-  if (real === dir) { G.wins++; happyFor(900); burst('heart', 3); sfx('win'); }
-  else { sadFor(900); sfx('no'); }
-  G.round++;
-  $('#gameText').textContent = real === dir ? '¡Acertaste!' : '¡Fallaste!';
-  setTimeout(() => {
-    G.busy = false;
-    if (G.round >= 5) {
-      S.happy += 6 + G.wins * 6; S.energy -= 10; S.hunger -= 5; S.fitness += 2;
-      normalize(); addXP(G.wins * 6);
-      toast(G.wins >= 3 ? `¡Ganaste ${G.wins}/5! Está encantado.` : `${G.wins}/5… ¡Se lo ha pasado bien igualmente!`);
-      if (G.wins >= 3) { happyFor(2000); burst('note', 5); }
-      showPanel('actions'); updateUI();
-    } else setGameText();
-  }, 950);
-}
-
-/* --- Minijuego: entrenamiento --- */
+/* --- Entrenamiento (cuanto más te quiere, más fácil) --- */
 const T = { tries: 0, xp: 0, pos: 0, dir: 1, speed: 1.4, running: false, last: 0 };
 function startTrain() {
   if (!canAct()) return;
   if (S.energy < 20) { toast('Está demasiado cansado para entrenar.'); sadFor(1200); return; }
   if (S.hunger < 15) { toast('Tiene demasiada hambre para entrenar.'); sadFor(1200); return; }
-  Object.assign(T, { tries: 0, xp: 0, pos: 0, dir: 1, speed: 1.2 + S.level * 0.05, running: true, last: performance.now() });
+  if (!obeys('entrene contigo')) return;
+  const ease = 1.25 - 0.5 * S.affinity / 100;
+  Object.assign(T, { tries: 0, xp: 0, pos: 0, dir: 1, speed: (1.0 + S.level * 0.04) * ease, running: true, last: performance.now() });
   $('#trainText').textContent = 'Intento 1/3 — ¡Pulsa en el centro!';
   showPanel('train');
 }
@@ -267,8 +366,10 @@ function trainHit() {
   if (T.tries >= 3) {
     T.running = false;
     S.energy -= 15; S.hunger -= 8; S.happy += 2; S.fitness += 5;
+    const coins = Math.floor(T.xp / 9);
+    S.coins += coins; addAffinity(T.xp >= 30 ? 1.5 : 0.7);
     normalize(); addXP(T.xp);
-    toast(`${msg} Entrenamiento terminado: +${T.xp} EXP`);
+    toast(`${msg} Entrenamiento terminado: +${T.xp} EXP, +${coins} 🪙`);
     showPanel('actions'); updateUI();
   } else $('#trainText').textContent = `${msg} Intento ${T.tries + 1}/3`;
 }
@@ -289,27 +390,28 @@ function onMotion(e) {
 }
 
 function onStep() {
-  if (!S || !S.alive || S.stage === 0 || S.sleeping) return;
+  if (!hasDog() || S.stage === 0 || S.sleeping) return;
   if (S.stepsDay !== todayKey()) { S.stepsDay = todayKey(); S.stepsToday = 0; S.goalDone = false; }
   S.stepsToday++; S.stepsTotal++; STEP.walkSteps++;
   S.fitness = clamp(S.fitness + 0.06);
   S.hunger = clamp(S.hunger - 0.01);
   S.energy = clamp(S.energy - 0.006);
   S.happy = clamp(S.happy + 0.01);
+  S.affinity = clamp(S.affinity + 0.005);
   S.xp += 0.05;
+  if (++S.stepCoin >= 100) { S.stepCoin = 0; S.coins++; }
   A.walkUntil = performance.now() + 1300;
   if (S.stepsToday % 50 === 0) { checkLevel(false); save(); }
   if (S.stepsToday % 500 === 0) { burst('heart', 3); toast(`¡${S.stepsToday} pasos hoy!`); }
   if (!S.goalDone && S.stepsToday >= STEP_GOAL) {
-    S.goalDone = true; addXP(40); S.happy = clamp(S.happy + 20);
+    S.goalDone = true; addXP(40); S.happy = clamp(S.happy + 20); S.coins += 30; addAffinity(4);
     burst('star', 10); sfx('evolve');
-    toast(`¡Objetivo diario de ${STEP_GOAL} pasos cumplido! +40 EXP`, 3500);
+    toast(`¡Objetivo diario de ${STEP_GOAL} pasos cumplido! +40 EXP, +30 🪙`, 3500);
   }
   if (panel === 'walk') updateWalkUI();
 }
 
 async function enableMotion() {
-  // iOS exige permiso explícito; Android no
   if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function' && !STEP.permAsked) {
     STEP.permAsked = true;
     try { await DeviceMotionEvent.requestPermission(); } catch (e) { /* denegado */ }
@@ -319,6 +421,7 @@ async function enableMotion() {
 async function startWalk() {
   if (!canAct()) return;
   if (S.energy < 10) { toast('Está demasiado cansado para pasear.'); sadFor(1200); return; }
+  if (!obeys('se deje poner la correa')) return;
   await enableMotion();
   STEP.walkSteps = 0;
   showPanel('walk');
@@ -331,7 +434,7 @@ async function startWalk() {
 function endWalk() {
   if (STEP.wakeLock) { STEP.wakeLock.release().catch(() => {}); STEP.wakeLock = null; }
   const n = STEP.walkSteps;
-  if (n > 0) { happyFor(1500); toast(`Paseo terminado: ${n} pasos. ¡Qué bien le ha sentado!`); }
+  if (n > 0) { happyFor(1500); addAffinity(Math.min(5, n / 200)); toast(`Paseo terminado: ${n} pasos. ¡Qué bien le ha sentado!`); }
   showPanel('actions'); updateUI();
 }
 function updateWalkUI() {
@@ -344,7 +447,7 @@ function updateWalkUI() {
 }
 
 function normalize() {
-  for (const k of ['hunger', 'happy', 'energy', 'hygiene', 'health', 'fitness']) S[k] = clamp(S[k]);
+  for (const k of ['hunger', 'happy', 'energy', 'hygiene', 'health', 'fitness', 'affinity']) S[k] = clamp(S[k]);
 }
 
 /* =========================================================
@@ -354,111 +457,11 @@ const cv = document.getElementById('scene');
 g = cv.getContext('2d');
 let scale = 1;
 
-/* ---------- Fondo ---------- */
-function isNight() { return nightAt(Date.now()); }
-let bgCache = null, bgNight = null;
-// pseudoaleatorio determinista para las texturas pintadas
-function rng(seed) { return () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }; }
-
-function paintedBlob(x, y, r, base, dark, light, rnd) {
-  E(x, y, r, r * 0.9, base, 0, INK, 1.6);
-  g.save(); g.beginPath(); g.ellipse(x, y, r, r * 0.9, 0, 0, TAU); g.clip();
-  E(x + r * 0.4, y + r * 0.5, r * 1.05, r * 0.85, dark);
-  for (let i = 0; i < 7; i++) E(x - r * 0.3 + (rnd() - 0.5) * r * 0.9, y - r * 0.3 + (rnd() - 0.5) * r * 0.7, r * 0.16, r * 0.11, light, rnd() * 3);
-  g.restore();
-}
-
-function buildBackground(night) {
-  const c = document.createElement('canvas');
-  c.width = cv.width; c.height = cv.height;
-  const cx = c.getContext('2d'); cx.setTransform(scale, 0, 0, scale, 0, 0);
-  const rnd = rng(7);
-  withCtx(cx, () => {
-    // cielo
-    g.fillStyle = night ? linear(0, 0, 0, H, [[0, '#0d1633'], [0.55, '#28356a'], [1, '#56507e']])
-                        : linear(0, 0, 0, H, [[0, '#7fb6dd'], [0.5, '#cfe5ea'], [0.8, '#fbe3bd'], [1, '#f6d29a']]);
-    g.fillRect(0, 0, W, H);
-    // sol / luna con halo
-    const halo = g.createRadialGradient(258, 42, 4, 258, 42, 70);
-    halo.addColorStop(0, night ? 'rgba(255,245,210,0.45)' : 'rgba(255,240,190,0.85)'); halo.addColorStop(1, 'rgba(255,240,190,0)');
-    g.fillStyle = halo; g.fillRect(0, 0, W, H);
-    E(258, 42, night ? 15 : 18, night ? 15 : 18, night ? '#fff6d8' : '#fff1c2');
-    if (night) { E(253, 38, 3, 3, 'rgba(210,195,150,0.6)'); E(264, 48, 2.5, 2.5, 'rgba(210,195,150,0.6)'); }
-    // colinas lejanas (perspectiva atmosférica)
-    g.fillStyle = night ? '#2c3a62' : '#a9c7c6';
-    path(() => { g.moveTo(0, 150); g.bezierCurveTo(50, 112, 110, 118, 160, 140); g.bezierCurveTo(210, 112, 270, 110, 320, 132); g.lineTo(320, 200); g.lineTo(0, 200); });
-    g.fillStyle = night ? '#2a4a50' : '#8dbb8a';
-    path(() => { g.moveTo(0, 168); g.bezierCurveTo(70, 140, 150, 150, 210, 165); g.bezierCurveTo(260, 150, 300, 148, 320, 156); g.lineTo(320, 200); g.lineTo(0, 200); });
-    // casita de campo
-    const wall = night ? '#7c7690' : '#f4e2bf', roof = night ? '#6a3440' : '#b5452f';
-    path(() => { g.rect(236, 128, 62, 48); }, wall, INK, 1.6);
-    path(() => { g.moveTo(228, 132); g.lineTo(267, 98); g.lineTo(306, 132); g.closePath(); }, roof, INK, 1.8);
-    for (let i = 0; i < 4; i++) line(236 + i * 6, 126 - i * 5, 298 - i * 6, 126 - i * 5, 'rgba(0,0,0,0.15)', 1);
-    path(() => { g.rect(282, 104, 8, 16); }, night ? '#5a4a52' : '#a0674a', INK, 1.3);
-    for (const wx of [244, 278]) {
-      path(() => { g.rect(wx, 140, 13, 13); }, night ? '#ffd56a' : '#bfe3f2', INK, 1.4);
-      line(wx + 6.5, 140, wx + 6.5, 153, INK, 1); line(wx, 146.5, wx + 13, 146.5, INK, 1);
-      if (night) { const gl = g.createRadialGradient(wx + 6.5, 146, 2, wx + 6.5, 146, 26); gl.addColorStop(0, 'rgba(255,210,110,0.45)'); gl.addColorStop(1, 'rgba(255,210,110,0)'); g.fillStyle = gl; g.fillRect(wx - 25, 120, 64, 60); }
-    }
-    path(() => { g.moveTo(262, 176); g.lineTo(262, 160); g.arc(266, 160, 4, Math.PI, 0); g.lineTo(270, 176); }, night ? '#4a3038' : '#7a4a2e', INK, 1.3);
-    // árbol pintado
-    path(() => { g.moveTo(52, 196); g.quadraticCurveTo(58, 160, 54, 120); g.lineTo(66, 120); g.quadraticCurveTo(64, 160, 72, 196); g.closePath(); }, night ? '#3b2c30' : '#7a5236', INK, 1.6);
-    const leaf = night ? ['#1f3f3a', '#16302c', '#2c5550'] : ['#6aa84f', '#3f7d3a', '#9fd27a'];
-    for (const [x, y, r] of [[36, 112, 22], [82, 110, 22], [58, 92, 26], [30, 132, 16], [88, 132, 16]]) paintedBlob(x, y, r, leaf[0], leaf[1], leaf[2], rnd);
-    // valla blanca
-    const fence = night ? '#b9b8cc' : '#fbf7ee';
-    path(() => { g.rect(0, 172, 320, 4); g.rect(0, 184, 320, 4); }, fence, INK, 1.2);
-    for (let x = 4; x < 320; x += 15) path(() => { g.moveTo(x, 196); g.lineTo(x, 168); g.lineTo(x + 4, 163); g.lineTo(x + 8, 168); g.lineTo(x + 8, 196); g.closePath(); }, fence, INK, 1.2);
-    // caseta del perro
-    path(() => { g.moveTo(6, 205); g.lineTo(6, 168); g.lineTo(58, 168); g.lineTo(58, 205); g.closePath(); }, night ? '#7a4a3a' : '#c0703f', INK, 1.8);
-    for (let y = 176; y < 205; y += 8) line(6, y, 58, y, 'rgba(0,0,0,0.18)', 1);
-    path(() => { g.moveTo(0, 172); g.lineTo(32, 146); g.lineTo(64, 172); g.closePath(); }, night ? '#4a3a5a' : '#3f6ea8', INK, 1.8);
-    path(() => { g.moveTo(20, 205); g.lineTo(20, 188); g.arc(32, 188, 12, Math.PI, 0); g.lineTo(44, 205); g.closePath(); }, '#2a1a12', INK, 1.4);
-    // suelo
-    g.fillStyle = night ? linear(0, GROUND - 16, 0, H, [[0, '#2f5a46'], [1, '#1d3a2e']])
-                        : linear(0, GROUND - 16, 0, H, [[0, '#9ccd6e'], [1, '#5f9e48']]);
-    path(() => { g.moveTo(0, GROUND - 4); g.quadraticCurveTo(W / 2, GROUND - 16, W, GROUND - 4); g.lineTo(W, H); g.lineTo(0, H); });
-    path(() => { g.moveTo(0, GROUND - 4); g.quadraticCurveTo(W / 2, GROUND - 16, W, GROUND - 4); }, null, INK, 1.4);
-    for (let i = 0; i < 60; i++) E(rnd() * W, GROUND + rnd() * 36, 3 + rnd() * 4, 1 + rnd(), night ? 'rgba(120,180,140,0.18)' : 'rgba(220,245,170,0.35)', rnd());
-    if (!night) for (const [x, y, col] of [[96, 226, '#ffffff'], [140, 234, '#ffd23f'], [214, 228, '#f28aa0'], [306, 232, '#ffffff'], [24, 230, '#ffd23f']]) {
-      line(x, y + 2, x, y + 8, '#3f7d3a', 1.3);
-      for (let i = 0; i < 5; i++) E(x + Math.cos(i * TAU / 5) * 3, y + Math.sin(i * TAU / 5) * 3, 2.3, 2.3, col, 0, 'rgba(43,26,16,0.6)', 0.6);
-      E(x, y, 1.6, 1.6, '#e8a317');
-    }
-    // textura de papel + viñeteado
-    for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(${rnd() < 0.5 ? '255,250,235' : '90,60,30'},${0.04 + rnd() * 0.05})`; g.fillRect(rnd() * W, rnd() * H, 1, 1); }
-    const vig = g.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, H * 0.95);
-    vig.addColorStop(0, 'rgba(60,30,10,0)'); vig.addColorStop(1, night ? 'rgba(5,5,20,0.55)' : 'rgba(90,50,20,0.35)');
-    g.fillStyle = vig; g.fillRect(0, 0, W, H);
-  });
-  return c;
-}
-function drawBackground(t) {
-  const night = isNight();
-  if (!bgCache || bgNight !== night) { bgCache = buildBackground(night); bgNight = night; }
-  g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(bgCache, 0, 0); g.restore();
-  if (night) {
-    for (let i = 0; i < 22; i++) {
-      const sx = (i * 73 + 17) % W, sy = (i * 41 + 9) % 95;
-      const a = 0.35 + 0.65 * Math.abs(Math.sin(t * 1.3 + i));
-      E(sx, sy, 1.1, 1.1, `rgba(255,250,220,${a})`);
-      if (i % 5 === 0) { line(sx - 3 * a, sy, sx + 3 * a, sy, `rgba(255,250,220,${a * 0.7})`, 0.6); line(sx, sy - 3 * a, sx, sy + 3 * a, `rgba(255,250,220,${a * 0.7})`, 0.6); }
-    }
-  } else {
-    cloud(((t * 5) % (W + 140)) - 70, 36, 1);
-    cloud(((t * 3 + 190) % (W + 140)) - 70, 70, 0.7);
-  }
-}
-function cloud(x, y, s) {
-  for (const [dx, dy, rx, ry] of [[0, 0, 28, 11], [-14, -6, 14, 11], [9, -11, 16, 13], [22, -3, 12, 9]]) E(x + dx * s, y + dy * s, rx * s, ry * s, 'rgba(255,252,245,0.95)');
-  E(x + 4 * s, y + 5 * s, 26 * s, 5 * s, 'rgba(180,170,200,0.35)');
-}
-
-/* ---------- Caquitas y partículas ---------- */
+/* ---------- Caquitas, cuenco, juguetes y partículas ---------- */
+const POOP_SLOTS = [[104, GROUND + 24], [206, GROUND + 28], [136, GROUND + 32], [178, GROUND + 14]];
 function drawPoops(n, t) {
-  const slots = [[282, GROUND + 6], [252, GROUND + 16], [300, GROUND + 22], [228, GROUND + 26]];
   for (let i = 0; i < n; i++) {
-    const [x, y] = slots[i];
+    const [x, y] = POOP_SLOTS[i];
     E(x, y + 4, 13, 3, 'rgba(0,0,0,0.12)');
     E(x, y, 12, 5, radial(x, y, 12, '#a97142', '#6e4423'));
     E(x, y - 6, 9, 4.5, radial(x, y - 6, 9, '#b07a4a', '#6e4423'));
@@ -469,6 +472,42 @@ function drawPoops(n, t) {
       const yy = y - 18 - ((t * 8 + i * 3) % 6);
       g.moveTo(x + dx, yy + 8); g.quadraticCurveTo(x + dx + 3, yy + 4, x + dx, yy); g.quadraticCurveTo(x + dx - 3, yy - 4, x + dx, yy - 7);
     }, null, `rgba(110,140,80,${a})`, 1.6);
+  }
+}
+function drawYardItems(t) {
+  // cuenco (o comedero automático)
+  const bx = 78, by = GROUND + 10;
+  E(bx, by + 4, 15, 3, 'rgba(0,0,0,0.15)');
+  if (S.owned.comedero) {
+    path(() => g.rect(bx - 6, by - 20, 12, 16), 'rgba(200,230,245,0.8)', INK, 1.1);
+    for (let i = 0; i < 5; i++) E(bx - 3 + (i % 3) * 3, by - 8 - Math.floor(i / 3) * 3, 1.8, 1.4, '#a0612b');
+  }
+  path(() => { g.moveTo(bx - 13, by - 4); g.lineTo(bx + 13, by - 4); g.lineTo(bx + 10, by + 4); g.lineTo(bx - 10, by + 4); g.closePath(); }, linear(0, by - 4, 0, by + 4, [[0, '#4c9fd0'], [1, '#2c6f9e']]), INK, 1.2);
+  E(bx, by - 4, 13, 2.6, '#8a5a2a', 0, INK, 1);
+  if (hasDog() && S.hunger > 50) for (const [a, b] of [[-5, -5], [0, -6], [5, -5], [-2, -4.5]]) E(bx + a, by + b, 2.4, 1.6, '#a0612b');
+  // juguetes que tiene
+  const spots = { pelota: [124, GROUND + 30], cuerda: [212, GROUND + 34], patito: [250, GROUND + 26], hueso_goma: [160, GROUND + 36], frisbee: [292, GROUND + 32] };
+  for (const [id, [x, y]] of Object.entries(spots)) {
+    if (!S.owned[id]) continue;
+    E(x, y + 3, 7, 2, 'rgba(0,0,0,0.13)');
+    if (id === 'pelota') { E(x, y, 5, 5, radial(x, y, 5, '#efff7a', '#c5d82a'), 0, INK, 1); path(() => g.arc(x - 5, y, 4, -1, 1), null, '#fff', 1); }
+    else if (id === 'frisbee') { E(x, y, 9, 3, '#e63946', 0, INK, 1); E(x, y - 0.8, 5, 1.4, 'rgba(255,255,255,0.35)'); }
+    else if (id === 'hueso_goma') drawBoneItem(x, y, 0.6, 0.3);
+    else if (id === 'cuerda') { for (let i = 0; i < 4; i++) E(x - 6 + i * 4, y - Math.sin(i) * 1.5, 2.6, 2, i % 2 ? '#e63946' : '#f2f0e6', i, INK, 0.6); E(x - 9, y, 2, 2.6, '#f2f0e6', 0, INK, 0.6); E(x + 9, y - 1, 2, 2.6, '#f2f0e6', 0, INK, 0.6); }
+    else if (id === 'patito') { E(x, y, 6, 4, '#ffd23f', 0, INK, 1); E(x + 4, y - 4, 3.4, 3.4, '#ffd23f', 0, INK, 1); path(() => { g.moveTo(x + 7, y - 4); g.lineTo(x + 10, y - 3); g.lineTo(x + 7, y - 2.5); }, '#ff8a2a', INK, 0.6); E(x + 5, y - 5, 0.7, 0.7, INK); }
+  }
+  // piscina en verano
+  if (S.owned.piscina && seasonOf(sceneClock()) === 'summer') {
+    const px = 250, py = GROUND + 20;
+    E(px, py, 30, 9, '#4cc0e8', 0, INK, 1.4); E(px, py + 1, 24, 6, '#7ad8f5');
+    path(() => g.ellipse(px, py, 30, 9, 0, 0, Math.PI), null, '#ff7aa2', 3);
+    E(px - 8, py - 1, 8, 1.4, 'rgba(255,255,255,0.6)');
+  }
+  // placa con el nombre en la caseta
+  const nm = (S.away ? '' : S.name || '').slice(0, 10);
+  if (nm) {
+    path(() => g.rect(17, 173, 32, 9), '#f6ead0', INK, 0.9);
+    g.font = 'bold 6.5px Georgia, serif'; g.fillStyle = INK; g.textAlign = 'center'; g.fillText(nm, 33, 180); g.textAlign = 'left';
   }
 }
 
@@ -505,7 +544,7 @@ function currentMood(now) {
   if (now < A.happyUntil) return 'happy';
   if (now < A.sadUntil) return 'sad';
   if (S.sick) return 'sick';
-  if (S.hunger < 25 || S.happy < 25 || S.health < 30) return 'sad';
+  if (S.hunger < 25 || S.happy < 25 || S.health < 30 || S.affinity < 12) return 'sad';
   return 'normal';
 }
 
@@ -516,16 +555,57 @@ function resize() {
   cv.width = Math.max(1, Math.round(r.width * dpr));
   cv.height = Math.round(cv.width * H / W);
   scale = cv.width / W;
-  bgCache = null;
+  bgKey = ''; runKey = '';
 }
 
-function drawGroundDetails(night) {
-  // matas y piedras que se desplazan cuando pasea
+function drawGroundDetails() {
   for (let i = 0; i < 9; i++) {
     const x = ((i * 47 - A.scroll) % (W + 40) + W + 40) % (W + 40) - 20;
     const y = GROUND + 4 + (i * 13) % 26;
-    if (i % 3 === 0) E(x, y, 5, 3, night ? '#47505a' : '#b7b0a3');
-    else for (const dx of [-3, 0, 3]) line(x + dx * 0.6, y + 3, x + dx, y - 4 - Math.abs(dx) * -0.3, night ? '#2a5240' : '#4fa857', 1.6);
+    if (i % 3 === 0) E(x, y, 5, 3, '#b7b0a3', 0, 'rgba(43,26,16,0.4)', 0.6);
+    else for (const dx of [-3, 0, 3]) line(x + dx * 0.6, y + 3, x + dx, y - 4, '#4fa857', 1.6);
+  }
+}
+
+function drawGardenLife(t, now, dt, walking) {
+  if (!S) return;
+  drawYardItems(t);
+  if (!hasDog()) return;
+  if (walking) drawGroundDetails();
+  else drawPoops(S.poops, t);
+  if (S.stage === 0) {
+    A.wobble = Math.max(0, A.wobble - dt);
+    drawBasket(S.species, 160, GROUND + 6, S.hatch, t, A.wobble);
+    zTimer -= dt;
+    if (zTimer <= 0) { zTimer = 1.5; A.particles.push({ type: 'z', x: 172, y: GROUND - 70, vx: 12, vy: -16, life: 2 }); }
+    return;
+  }
+  const speed = S.stage === 4 ? 22 : 38;
+  if (walking || panel === 'walk') { A.targetX = 150; if (Math.abs(A.x - 150) < 2) A.facing = 1; }
+  const active = !S.sleeping && panel === 'actions' && !A.eating && S.health > 15;
+  if (active && now > A.nextWander) { A.targetX = 90 + Math.random() * 130; A.nextWander = now + 2500 + Math.random() * 4500; }
+  if (!active && panel !== 'actions' && panel !== 'walk') A.targetX = 150;
+  if (S.sleeping) A.targetX = A.x;
+  const dx = A.targetX - A.x;
+  A.moving = (Math.abs(dx) > 1 && !S.sleeping) || walking;
+  if (Math.abs(dx) > 1 && !S.sleeping) {
+    A.x += Math.sign(dx) * Math.min(Math.abs(dx), speed * dt);
+    if (now > A.forcedFacingUntil) A.facing = Math.sign(dx);
+  } else if (walking) A.facing = 1;
+  else if (now > A.forcedFacingUntil && panel !== 'walk') A.facing = 0;
+
+  const info = drawDog(S.species, S.stage, A.x, GROUND + 8, {
+    t, facing: A.facing, mood: currentMood(now), eating: !!A.eating, moving: A.moving, sadness: S.happy < 20 || S.affinity < 12, gear: gearFor(),
+  });
+  A.info = info;
+  if (A.eating) {
+    const p = (now - A.eating.t0) / 1600;
+    if (p >= 1) A.eating = null;
+    else drawFood(A.eating.kind, info.mouthX, info.mouthY, 1.3 * (1 - p * 0.9));
+  }
+  if (S.sleeping) {
+    zTimer -= dt;
+    if (zTimer <= 0) { zTimer = 1.4; A.particles.push({ type: 'z', x: A.x + 26, y: GROUND - 90, vx: 12, vy: -16, life: 2 }); }
   }
 }
 
@@ -535,62 +615,40 @@ function frame(now) {
   const t = now / 1000;
   trainLoop(now);
   g.setTransform(scale, 0, 0, scale, 0, 0);
-  drawBackground(t);
-  const walking = S && S.stage > 0 && !S.sleeping && now < A.walkUntil;
-  if (walking) A.scroll += (S.stage === 4 ? 26 : 40) * dt;
-  drawGroundDetails(isNight());
-  if (S) {
-    if (!walking) drawPoops(S.poops, t);
-    if (S.stage === 0) {
-      A.wobble = Math.max(0, A.wobble - dt);
-      drawBasket(S.species, 160, GROUND + 6, S.hatch, t, A.wobble);
-      zTimer -= dt;
-      if (zTimer <= 0) { zTimer = 1.5; A.particles.push({ type: 'z', x: 172, y: GROUND - 70, vx: 12, vy: -16, life: 2 }); }
-    } else {
-      const speed = S.stage === 4 ? 22 : 38;
-      if (walking || panel === 'walk') {
-        A.targetX = 150;
-        if (Math.abs(A.x - 150) < 2) A.facing = 1;
-      }
-      const active = !S.sleeping && S.alive && panel === 'actions' && !A.eating && S.health > 15;
-      if (active && now > A.nextWander) { A.targetX = 70 + Math.random() * 140; A.nextWander = now + 2500 + Math.random() * 4500; }
-      if (!active && panel !== 'actions' && panel !== 'walk') A.targetX = 150;
-      const dx = A.targetX - A.x;
-      A.moving = (Math.abs(dx) > 1 && !S.sleeping) || walking;
-      if (Math.abs(dx) > 1 && !S.sleeping) {
-        A.x += Math.sign(dx) * Math.min(Math.abs(dx), speed * dt);
-        if (now > A.forcedFacingUntil) A.facing = Math.sign(dx);
-      } else if (walking) A.facing = 1;
-      else if (now > A.forcedFacingUntil && panel !== 'walk') A.facing = 0;
-
-      const info = drawDog(S.species, S.stage, A.x, GROUND + 8, {
-        t, facing: A.facing, mood: currentMood(now), eating: !!A.eating, moving: A.moving, sadness: S.happy < 20,
-      });
-      if (now < A.flashUntil) {
-        const k = (A.flashUntil - now) / 2000;
-        const gr = g.createRadialGradient(A.x, GROUND - 50, 5, A.x, GROUND - 50, 110);
-        gr.addColorStop(0, `rgba(255,255,255,${0.9 * k})`); gr.addColorStop(1, 'rgba(255,255,255,0)');
-        g.fillStyle = gr; g.fillRect(0, 0, W, H);
-      }
-      if (A.eating) {
-        const p = (now - A.eating.t0) / 1600;
-        if (p >= 1) A.eating = null;
-        else drawFood(A.eating.kind, info.mouthX, info.mouthY, 1.3 * (1 - p * 0.9));
-      }
-      if (S.sleeping) {
-        zTimer -= dt;
-        if (zTimer <= 0) { zTimer = 1.4; A.particles.push({ type: 'z', x: A.x + 26, y: GROUND - 90, vx: 12, vy: -16, life: 2 }); }
-      }
-    }
+  const lt = sceneLight();
+  let st;
+  if (MG && MG.update) MG.update(dt, now);
+  if (MG && MG.runner) {
+    drawRunnerScene(lt, t, MG.scroll);
+    st = sceneState();
+  } else {
+    drawSky(lt, t);
+    const sc = getScenery(lt);
+    st = sc.st;
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(sc.img, 0, 0); g.restore();
+    drawLights(lt, st, t);
   }
+  const walking = hasDog() && S.stage > 0 && !S.sleeping && now < A.walkUntil;
+  if (walking) A.scroll += (S.stage === 4 ? 26 : 40) * dt;
+  if (MG) drawLitLayer(lt, () => MG.draw(t, now, dt));
+  else drawLitLayer(lt, () => drawGardenLife(t, now, dt, walking));
+  if (!MG && hasDog() && now < A.flashUntil) {
+    const k = (A.flashUntil - now) / 2000;
+    const gr = g.createRadialGradient(A.x, GROUND - 50, 5, A.x, GROUND - 50, 110);
+    gr.addColorStop(0, `rgba(255,255,255,${0.9 * k})`); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, W, H);
+  }
+  drawWeather(lt, st, dt, t, now, !(MG && MG.runner));
   for (const p of A.particles) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 14 * dt; }
   A.particles = A.particles.filter(p => p.life > 0);
-  const dim = S && S.sleeping;
+  const dim = hasDog() && S.sleeping && !MG;
   for (const p of A.particles) if (!(dim && p.type === 'z')) drawParticle(p);
   if (dim) {
-    g.fillStyle = 'rgba(10,12,45,0.5)'; g.fillRect(0, 0, W, H);
+    g.fillStyle = 'rgba(10,12,45,0.45)'; g.fillRect(0, 0, W, H);
     for (const p of A.particles) if (p.type === 'z') drawParticle(p);
   }
+  drawVignette(lt);
+  if (MG && MG.hud) MG.hud(dt);
   if (panel === 'walk' && Math.floor(now / 500) !== Math.floor((now - dt * 1000) / 500)) updateWalkUI();
   requestAnimationFrame(frame);
 }
@@ -615,9 +673,15 @@ function sfx(n) {
     win: [[660, .1], [880, .16, .1]], no: [[260, .16], [200, .2, .13]],
     level: [[523, .1], [659, .1, .09], [784, .18, .18]], clean: [[900, .06], [1200, .06, .07], [1500, .07, .14]],
     evolve: [[392, .12], [523, .12, .11], [659, .12, .22], [784, .12, .33], [1047, .35, .44]], tap: [[340, .06]],
+    coin: [[988, .06], [1319, .12, .06]],
   }[n] || [];
   for (const [f, d, w] of seq) tone(f, d, w || 0);
 }
+function onThunder() {
+  if (hasDog() && S.stage > 0 && !MG) { sadFor(1500); A.forcedFacingUntil = performance.now() + 800; }
+  tone(70, 0.8, 0.3, 'sawtooth', 0.05);
+}
+function onWeatherUpdate() { updateUI(); }
 
 /* ---------------- UI ---------------- */
 const $ = s => document.querySelector(s);
@@ -626,86 +690,191 @@ const STATS = [
   ['hygiene', '🛁 Higiene'], ['health', '❤️ Salud'], ['fitness', '🏃 Forma'],
 ];
 function buildStats() {
-  $('#stats').innerHTML = STATS.map(([k, l]) =>
-    `<div class="stat"><span class="lbl">${l}</span><div class="bar"><div id="bar-${k}"></div></div></div>`).join('');
+  $('#stats').innerHTML =
+    `<div class="stat aff"><span class="lbl">💞 Afinidad</span><div class="bar"><div id="bar-affinity"></div></div><span id="affLbl"></span></div>` +
+    STATS.map(([k, l]) => `<div class="stat"><span class="lbl">${l}</span><div class="bar"><div id="bar-${k}"></div></div></div>`).join('');
 }
 function barColor(v) { return v > 60 ? 'linear-gradient(90deg,#4cd480,#7be495)' : v > 30 ? 'linear-gradient(90deg,#ffb703,#ffd166)' : 'linear-gradient(90deg,#ef476f,#ff7b8f)'; }
-function fmtAge() {
-  const m = Math.floor((Date.now() - S.born) / 60000);
+function fmtAge(from = S.born, to = Date.now()) {
+  const m = Math.floor((to - from) / 60000);
   const d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60);
   return d > 0 ? `${d}d ${h}h` : h > 0 ? `${h}h ${m % 60}min` : `${m}min`;
 }
+function updateWxChip() {
+  const m = madrid();
+  const [ic, lbl] = WX_LABEL[WX.kind] || WX_LABEL.clear;
+  $('#wxChip').innerHTML = `${ic} ${Math.round(WX.temp)}° · ${String(m.h).padStart(2, '0')}:${String(m.mi).padStart(2, '0')}`;
+  $('#wxChip').title = `Madrid: ${lbl}`;
+}
 function updateUI() {
   if (!S) return;
+  $('#coins').textContent = `🪙 ${S.coins}`;
+  updateWxChip();
+  if (!hasDog()) {
+    $('#petName').textContent = 'Jardín vacío';
+    $('#petInfo').textContent = S.away ? `${S.away.name || 'Tu perro'} se ha ido…` : '';
+    $('#lvl').textContent = '—'; $('#xpFill').style.width = '0%';
+    $('#stats').classList.add('dim'); $('#advice').classList.add('hidden');
+    return;
+  }
+  $('#stats').classList.remove('dim');
   const P = BREEDS[S.species];
   $('#petName').textContent = displayName();
   $('#petInfo').textContent = S.stage === 0
     ? `${P.label} · ¡toca la cesta para despertarlo!`
-    : `${S.name ? stageName() + ' · ' : ''}Edad ${fmtAge()} · 👣 ${S.stepsToday}${S.sick ? ' · 🤒' : ''}`;
+    : `${stageName()} · Edad ${fmtAge()} · 👣 ${S.stepsToday}${S.sick ? ' · 🤒' : ''}`;
   $('#lvl').textContent = `Nv. ${S.level}`;
   $('#xpFill').style.width = (S.stage === 0 ? S.hatch * 100 : (S.xp / xpNeeded(S.level)) * 100) + '%';
   for (const [k] of STATS) { const el = $('#bar-' + k); el.style.width = S[k] + '%'; el.style.background = barColor(S[k]); }
+  const af = $('#bar-affinity'); af.style.width = S.affinity + '%';
+  af.style.background = S.affinity >= 40 ? 'linear-gradient(90deg,#ff7aa2,#ff4d8d)' : S.affinity >= 15 ? 'linear-gradient(90deg,#ffb703,#ff9f6b)' : 'linear-gradient(90deg,#9a3b4a,#ef476f)';
+  $('#affLbl').textContent = `${affLabel(S.affinity)}${S.affinity < 40 ? ` · obedece ${Math.round(obeyChance() * 100)}%` : ''}`;
   $('#lightIcon').textContent = S.sleeping ? '☀️' : '🌙';
   $('#lightLbl').textContent = S.sleeping ? 'Despertar' : 'Dormir';
   document.querySelectorAll('#p-actions .act').forEach(b => {
-    b.disabled = S.stage === 0 || (S.sleeping && !['lights', 'clean', 'medicine'].includes(b.dataset.act));
+    b.disabled = b.dataset.act !== 'shop' && (S.stage === 0 || (S.sleeping && !['lights', 'clean', 'medicine'].includes(b.dataset.act)));
   });
+  const adv = weatherAdvice();
+  $('#advice').textContent = adv;
+  $('#advice').classList.toggle('hidden', !adv);
+}
+function updateAwayUI() {
+  if (!S.away) return;
+  const left = Math.max(0, S.away.nextAt - Date.now());
+  const h = Math.floor(left / 3600e3), mi = Math.floor((left % 3600e3) / 60e3);
+  $('#awayText').innerHTML = left > 0
+    ? `${S.away.name || 'Tu perro'} se ha ido. Un nuevo perro llegará al jardín en <b>${h} h ${mi} min</b>.`
+    : '¡Hay alguien esperando en la puerta!';
 }
 function showPanel(name) {
   panel = name;
-  for (const p of ['actions', 'food', 'game', 'train', 'walk']) $('#p-' + p).classList.toggle('hidden', p !== name);
+  for (const p of ['actions', 'food', 'games', 'mg', 'train', 'walk', 'away']) $('#p-' + p).classList.toggle('hidden', p !== name);
+  if (name === 'food') buildFoodPanel();
 }
 let toastTimer = 0;
 function toast(msg, ms = 2200) {
   const el = $('#toast'); el.textContent = msg; el.classList.add('show');
   clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), ms);
 }
-function showGameOver() {
-  T.running = false; showPanel('actions');
-  $('#goText').textContent = `${displayName()} no se encontraba bien y se ha ido a vivir a una granja muy tranquila, tras ${fmtAge()} juntos y llegando al nivel ${S.level}. ¡Seguro que te recuerda con cariño!`;
+
+function buildFoodPanel() {
+  const items = [['main', '🥣', 'Pienso', '∞']].concat(SHOP.food.map(f => [f.id, f.icon, f.name, S.inv[f.id] || 0]));
+  $('#p-food').innerHTML = items.map(([id, ic, nm, n]) =>
+    `<button class="act" data-food="${id}" ${n === 0 ? 'data-empty' : ''}><span>${ic}</span><b>${nm}</b><small>${n === '∞' ? 'gratis' : n === 0 ? 'comprar' : 'x' + n}</small></button>`).join('') +
+    '<button class="act back" data-back>↩ Volver</button>';
+}
+
+/* --- El perro se va / llega uno nuevo --- */
+function showGone() {
+  T.running = false; if (MG) MG = null;
+  if (panel === 'walk') endWalk();
+  const a = S.away;
+  const why = a.reason === 'health'
+    ? `no estaba bien cuidado y se lo han llevado a una protectora donde lo atenderán.`
+    : `sentía que no le hacías caso: sin comida, sin juegos y sin visitas… y se ha escapado a buscar otra familia.`;
+  $('#goText').textContent = `${a.name || 'Tu perro'} ${why} Dentro de unas horas llegará otro perro que necesitará un hogar. Tus monedas y tus cosas se quedan contigo.`;
   $('#gameOver').classList.remove('hidden');
+  a.shown = true; save();
+}
+let arrivalBreed = null;
+function showArrival() {
+  arrivalBreed = randomBreed(S.away && S.away.species);
+  const c = $('#arrivalCanvas');
+  const px = 110 * Math.min(3, window.devicePixelRatio || 1);
+  c.width = px; c.height = px;
+  const cx = c.getContext('2d'); cx.setTransform(px / 110, 0, 0, px / 110, 0, 0);
+  withCtx(cx, () => drawHead(arrivalBreed, 1, 55, 64, 32, { t: 0, mood: 'happy', facing: 0 }));
+  $('#arrivalBreed').textContent = `Es un cachorro de ${BREEDS[arrivalBreed].label}`;
+  $('#arrivalName').value = '';
+  $('#btnWelcome').disabled = true;
+  $('#arrival').classList.remove('hidden');
+}
+function welcomeDog() {
+  const name = $('#arrivalName').value.trim();
+  if (!name || !arrivalBreed) return;
+  Object.assign(S, dogFields(arrivalBreed, name));
+  S.away = null;
+  Object.assign(A, { x: 160, targetX: 160, particles: [] });
+  $('#arrival').classList.add('hidden');
+  save(); showPanel('actions'); updateUI();
+  toast('¡Toca la cesta para despertarlo!', 3000);
+}
+
+/* --- Tienda --- */
+let shopTab = 'food';
+function openShop(tab) {
+  if (tab) shopTab = tab;
+  $('#shop').classList.remove('hidden');
+  renderShop();
+}
+function renderShop() {
+  $('#shopCoins').textContent = S.coins;
+  document.querySelectorAll('#shopTabs button').forEach(b => b.classList.toggle('sel', b.dataset.tab === shopTab));
+  const pv = $('#shopPreview');
+  pv.classList.toggle('hidden', !(shopTab === 'wear' && hasDog() && S.stage > 0));
+  if (!pv.classList.contains('hidden')) drawPreview();
+  const rows = SHOP[shopTab].map(it => {
+    let btn;
+    if (it.tab === 'food') btn = `<button data-buy="${it.id}" ${S.coins < it.price ? 'disabled' : ''}>🪙 ${it.price}</button><small>Tienes ${S.inv[it.id] || 0}</small>`;
+    else if (!S.owned[it.id]) btn = `<button data-buy="${it.id}" ${S.coins < it.price ? 'disabled' : ''}>🪙 ${it.price}</button>`;
+    else if (it.slot) btn = S.equip[it.slot] === it.id ? `<button data-unequip="${it.slot}" class="on">Quitar</button>` : `<button data-equip="${it.id}">Ponérselo</button>`;
+    else btn = '<span class="owned">✔ Lo tienes</span>';
+    const desc = it.desc || (it.slot === 'collar' ? 'Collar' : it.slot === 'head' ? 'Complemento' : '');
+    return `<div class="shop-item"><span class="ic">${it.icon}</span><div class="txt"><b>${it.name}</b><small>${desc}</small></div><div class="buy">${btn}</div></div>`;
+  });
+  $('#shopList').innerHTML = rows.join('');
+}
+function drawPreview() {
+  const c = $('#shopPreview');
+  const px = Math.round(c.clientWidth * Math.min(3, window.devicePixelRatio || 1)) || 300;
+  c.width = px; c.height = Math.round(px * 0.5);
+  const k = px / 200;
+  const cx = c.getContext('2d'); cx.setTransform(k, 0, 0, k, 0, 0);
+  cx.fillStyle = '#f3e3bf'; cx.fillRect(0, 0, 200, 100);
+  withCtx(cx, () => { g.save(); g.translate(100, 97); g.scale(0.72, 0.72); drawDog(S.species, S.stage, 0, 0, { t: 0, facing: 0, mood: 'happy', gear: gearFor() }); g.restore(); });
+}
+function buy(id) {
+  const it = ITEM[id];
+  if (S.coins < it.price) { toast('No tienes monedas suficientes.'); sfx('no'); return; }
+  S.coins -= it.price;
+  sfx('coin');
+  if (it.tab === 'food') { S.inv[id] = (S.inv[id] || 0) + 1; }
+  else {
+    S.owned[id] = true;
+    if (it.slot && hasDog()) S.equip[it.slot] = id;
+    if (it.tab === 'toys' && hasDog() && S.stage > 0) { addAffinity(4); S.happy = clamp(S.happy + 15); happyFor(2500); burst('heart', 5); toast(`¡A ${displayName()} le encanta su ${it.name.toLowerCase()}!`); }
+    if (it.id === 'caseta') bgKey = '';
+  }
+  save(); renderShop(); updateUI();
 }
 
 /* --- Pantalla inicial --- */
-let chosen = null;
-function buildStart() {
-  const wrap = $('#breedChoices'); wrap.innerHTML = '';
-  const px = 72 * Math.min(3, window.devicePixelRatio || 1);
-  for (const id of Object.keys(BREEDS)) {
-    const b = document.createElement('button');
-    b.className = 'breed-opt';
-    const c = document.createElement('canvas');
-    c.width = px; c.height = px;
-    const cx = c.getContext('2d'); cx.scale(px / 72, px / 72);
-    withCtx(cx, () => drawHead(id, 1, 36, 44, 21, { t: 0, mood: 'happy', facing: 0 }));
-    b.appendChild(c);
-    b.appendChild(document.createTextNode(BREEDS[id].label));
-    b.onclick = () => {
-      chosen = id;
-      wrap.querySelectorAll('.breed-opt').forEach(e => e.classList.remove('sel'));
-      b.classList.add('sel'); $('#btnStart').disabled = false; sfx('click');
-    };
-    wrap.appendChild(b);
-  }
-}
 function startGame() {
-  if (!chosen) return;
-  S = newState(chosen, $('#nameInput').value.trim());
+  const name = $('#nameInput').value.trim();
+  if (!name) return;
+  S = Object.assign(newOwner(), dogFields(randomBreed(), name));
+  S.lastVisitDay = todayKey(); S.lastVisitTs = Date.now();
   Object.assign(A, { x: 160, targetX: 160, particles: [] });
   save();
   $('#startScreen').classList.add('hidden');
   showPanel('actions'); updateUI();
-  toast('¡Toca la cesta para despertarlo!', 3000);
+  toast(`¡${name} te espera en su cesta! Tócala para despertarlo.`, 3500);
 }
 
 /* --- Eventos --- */
+function scenePoint(e) {
+  const r = cv.getBoundingClientRect();
+  return [(e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H];
+}
 function bind() {
   $('#p-actions').addEventListener('click', e => {
     const b = e.target.closest('[data-act]'); if (!b) return;
     sfx('click');
     ({
       food: () => { if (canAct()) showPanel('food'); },
-      play: startPlay, train: startTrain, walk: startWalk, clean, medicine, lights,
+      play: () => { if (canAct()) showPanel('games'); },
+      train: startTrain, walk: startWalk, clean, medicine, lights,
+      shop: () => openShop(),
     })[b.dataset.act]();
   });
   $('#p-food').addEventListener('click', e => {
@@ -713,57 +882,94 @@ function bind() {
     if (b.dataset.back !== undefined) { sfx('click'); showPanel('actions'); return; }
     feed(b.dataset.food);
   });
-  $('#p-game').addEventListener('click', e => { const b = e.target.closest('[data-dir]'); if (b) guess(+b.dataset.dir); });
+  $('#p-games').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.back !== undefined) { sfx('click'); showPanel('actions'); return; }
+    startMinigame(b.dataset.game);
+  });
+  $('#mgAction').addEventListener('click', () => { if (MG && MG.action) MG.action(); });
+  $('#mgQuit').addEventListener('click', () => { if (MG) MG.finish(true); });
   $('#trainHit').addEventListener('click', trainHit);
   $('#walkEnd').addEventListener('click', () => { sfx('click'); endWalk(); });
+  $('#awayShop').addEventListener('click', () => openShop());
 
+  let dragging = false;
   cv.addEventListener('pointerdown', e => {
-    if (!S || !S.alive) return;
+    if (!hasDog()) return;
     enableMotion();
+    const [x, y] = scenePoint(e);
+    if (MG) { dragging = true; cv.setPointerCapture(e.pointerId); if (MG.pointer) MG.pointer('down', x, y); return; }
     if (S.stage === 0) {
       S.hatch = Math.min(1, S.hatch + 0.07); A.wobble = 0.3; sfx('tap');
       if (S.hatch >= 1) hatch();
       save(); updateUI();
     } else if (!S.sleeping && panel === 'actions') {
-      const r = cv.getBoundingClientRect();
-      const x = (e.clientX - r.left) / r.width * W;
-      if (Math.abs(x - A.x) < 45) {
+      if (Math.abs(x - A.x) < 45 && y > GROUND - 110) {
         A.petCount++;
-        if (A.petCount % 3 === 0) { S.happy = clamp(S.happy + 2); updateUI(); }
+        if (S.petDay !== todayKey()) { S.petDay = todayKey(); S.petAff = 0; }
+        if (A.petCount % 3 === 0) {
+          S.happy = clamp(S.happy + 2);
+          if (S.petAff < 4) { S.petAff += 0.3; addAffinity(0.3); }
+          updateUI();
+        }
         happyFor(900); burst('heart', 1); tone(880, .06);
       }
     }
   });
+  cv.addEventListener('pointermove', e => { if (MG && MG.pointer && (dragging || e.pointerType === 'mouse')) { const [x, y] = scenePoint(e); MG.pointer('move', x, y); } });
+  cv.addEventListener('pointerup', e => { dragging = false; if (MG && MG.pointer) { const [x, y] = scenePoint(e); MG.pointer('up', x, y); } });
 
+  $('#nameInput').addEventListener('input', () => { $('#btnStart').disabled = !$('#nameInput').value.trim(); });
   $('#btnStart').onclick = startGame;
-  $('#btnRestart').onclick = () => {
-    localStorage.removeItem(SAVE_KEY); S = null; chosen = null;
-    $('#gameOver').classList.add('hidden'); $('#nameInput').value = '';
-    $('#btnStart').disabled = true; buildStart(); $('#startScreen').classList.remove('hidden');
-  };
+  $('#btnRestart').onclick = () => { $('#gameOver').classList.add('hidden'); showPanel('away'); updateUI(); };
+  $('#arrivalName').addEventListener('input', () => { $('#btnWelcome').disabled = !$('#arrivalName').value.trim(); });
+  $('#btnWelcome').onclick = welcomeDog;
+
+  $('#shopTabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) { shopTab = b.dataset.tab; sfx('click'); renderShop(); } });
+  $('#shopList').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.buy) buy(b.dataset.buy);
+    else if (b.dataset.equip) { const it = ITEM[b.dataset.equip]; if (!hasDog()) { toast('Primero necesitas un perro.'); return; } S.equip[it.slot] = it.id; sfx('click'); save(); renderShop(); updateUI(); }
+    else if (b.dataset.unequip) { S.equip[b.dataset.unequip] = null; sfx('click'); save(); renderShop(); updateUI(); }
+  });
+  $('#btnCloseShop').onclick = () => $('#shop').classList.add('hidden');
+
   $('#btnSound').onclick = () => {
     soundOn = !soundOn; localStorage.setItem('huellitas-sound', soundOn ? 'on' : 'off');
     $('#btnSound').textContent = soundOn ? '🔊' : '🔇'; sfx('click');
   };
+  $('#wxChip').onclick = () => {
+    const [ic, lbl] = WX_LABEL[WX.kind] || WX_LABEL.clear;
+    const st = { spring: 'primavera', summer: 'verano', autumn: 'otoño', winter: 'invierno' }[seasonOf(madrid())];
+    toast(`${ic} Madrid: ${lbl.toLowerCase()}, ${Math.round(WX.temp)} °C. Estamos en ${st}.${WX.ok ? '' : ' (sin conexión: clima aproximado)'}`, 3500);
+  };
   $('#btnMenu').onclick = () => {
-    const next = S && S.stage > 0 && S.stage < 4 ? `Siguiente fase (${STAGE_WORDS[S.stage + 1]}) en el nivel ${GROW_LEVEL[S.stage + 1]}` : '';
-    $('#menuInfo').innerHTML = S && S.stage > 0
-      ? `<b>${displayName()}</b> (${stageName()})<br>Nivel ${S.level} · Edad: ${fmtAge()}<br>` +
-        `Pasos hoy: ${S.stepsToday} / ${STEP_GOAL} · Total: ${S.stepsTotal}<br>${next}`
-      : 'Aún está dormido en su cesta.';
+    let html = '';
+    if (hasDog() && S.stage > 0) {
+      const next = S.stage < 4 ? `<br>Siguiente fase (${STAGE_WORDS[S.stage + 1]}) en el nivel ${GROW_LEVEL[S.stage + 1]}` : '';
+      html = `<b>${displayName()}</b> (${stageName()})<br>Nivel ${S.level} · Edad: ${fmtAge()}<br>Afinidad: ${Math.round(S.affinity)} (${affLabel(S.affinity)})<br>` +
+        `Pasos hoy: ${S.stepsToday} / ${STEP_GOAL} · Total: ${S.stepsTotal}${next}`;
+    } else html = hasDog() ? 'Aún está dormido en su cesta.' : 'No hay ningún perro en casa ahora mismo.';
+    if (S.history.length) html += '<h3>Perros que vivieron contigo</h3><ul class="hist">' + S.history.slice().reverse().map(h =>
+      `<li><b>${h.name || '—'}</b> · ${BREEDS[h.species] ? BREEDS[h.species].label : ''} · Nv. ${h.level} · ${fmtAge(h.born, h.left)}</li>`).join('') + '</ul>';
+    $('#menuInfo').innerHTML = html;
     $('#menu').classList.remove('hidden');
   };
   $('#btnCloseMenu').onclick = () => $('#menu').classList.add('hidden');
   $('#btnHelp').onclick = () => $('#help').classList.remove('hidden');
   $('#btnCloseHelp').onclick = () => $('#help').classList.add('hidden');
   $('#btnReset').onclick = () => {
-    if (!confirm('¿Seguro que quieres empezar de cero? Perderás a tu perro.')) return;
-    $('#menu').classList.add('hidden');
-    $('#btnRestart').onclick();
+    if (!confirm('¿Seguro que quieres empezar de cero? Perderás a tu perro, tus monedas y tus cosas.')) return;
+    localStorage.removeItem(SAVE_KEY); S = null; MG = null;
+    $('#menu').classList.add('hidden'); $('#nameInput').value = ''; $('#btnStart').disabled = true;
+    $('#startScreen').classList.remove('hidden');
   };
 
   window.addEventListener('devicemotion', onMotion);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) save(); else tick(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { if (S && hasDog()) S.lastSeen = Date.now(); save(); }
+    else { tick(); fetchWeather(); }
+  });
   window.addEventListener('pagehide', save);
   window.addEventListener('resize', resize);
 }
@@ -774,12 +980,14 @@ function init() {
   buildStats();
   bind();
   $('#btnSound').textContent = soundOn ? '🔊' : '🔇';
+  loadWxCache();
+  fetchWeather();
+  setInterval(fetchWeather, 15 * 60e3);
   S = load();
   if (S) {
     $('#startScreen').classList.add('hidden');
     tick(); updateUI();
-    if (!S.alive) showGameOver();
-  } else buildStart();
+  }
   setInterval(tick, 1000);
   requestAnimationFrame(frame);
 }

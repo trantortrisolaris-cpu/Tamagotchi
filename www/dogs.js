@@ -55,9 +55,11 @@ function linear(x0, y0, x1, y1, stops) {
   const gr = g.createLinearGradient(x0, y0, x1, y1);
   stops.forEach(([o, c]) => gr.addColorStop(o, c)); return gr;
 }
+// fill: color/gradiente; sin indicar (undefined) usa el fillStyle actual; null = sin relleno
 function path(fn, fill, stroke, lw = 2) {
   g.beginPath(); fn();
-  if (fill) { g.fillStyle = fill; g.fill(); }
+  if (fill === undefined) g.fill();
+  else if (fill) { g.fillStyle = fill; g.fill(); }
   if (stroke) { g.strokeStyle = stroke; g.lineWidth = lw; g.lineJoin = 'round'; g.lineCap = 'round'; g.stroke(); }
 }
 function line(x0, y0, x1, y1, c, lw) { path(() => { g.moveTo(x0, y0); g.lineTo(x1, y1); }, null, c, lw); }
@@ -496,6 +498,9 @@ function drawDog(id, stage, x, baseY, o) {
     if (has(P, 'spots')) SPOTS_BODY.forEach(([a, b, r], i) => blob(x + a * bw, bodyCy + b * bh, r * R * 1.1, r * R, i + 5, P.spot));
   });
 
+  const gear = o.gear || {};
+  if (gear.coat) drawCoat(gear.coat, x, bodyCy, bw, bh, bpts, R);
+
   // patas delanteras
   const step = o.moving ? Math.sin(t * (stage === 4 ? 6 : 9)) * R * 0.06 : 0;
   const lift = o.mood === 'happy' && !o.moving ? Math.max(0, Math.sin(t * 10)) * R * 0.12 : 0;
@@ -508,16 +513,11 @@ function drawDog(id, stage, x, baseY, o) {
   drawHead(id, stage, hx, hy, R, o);
 
   // collar y accesorios
-  if (stage >= 2) {
-    const cy = hy + R * 0.85;
-    path(() => g.ellipse(hx, cy - R * 0.2, R * 0.6, R * 0.28, 0, 0.12 * Math.PI, 0.88 * Math.PI), null, INK, R * 0.15);
-    path(() => g.ellipse(hx, cy - R * 0.2, R * 0.6, R * 0.28, 0, 0.12 * Math.PI, 0.88 * Math.PI), null, P.collar, R * 0.1);
-    if (P.barrel && stage >= 3) {
-      shape([[hx - R * 0.22, cy + R * 0.04], [hx + R * 0.22, cy + R * 0.04], [hx + R * 0.24, cy + R * 0.17], [hx + R * 0.22, cy + R * 0.3], [hx - R * 0.22, cy + R * 0.3], [hx - R * 0.24, cy + R * 0.17]], '#a0703f', R, R * 0.035, () => {
-        line(hx - R * 0.3, cy + R * 0.1, hx + R * 0.3, cy + R * 0.1, '#5a3a22', R * 0.03); line(hx - R * 0.3, cy + R * 0.24, hx + R * 0.3, cy + R * 0.24, '#5a3a22', R * 0.03);
-      }, 0.5);
-    } else if (stage >= 3) E(hx, cy + R * 0.13, R * 0.09, R * 0.11, '#f2c94c', 0, INK, R * 0.03);
-  }
+  const cy = hy + R * 0.85;
+  if (gear.head && gear.head.kind === 'bandana') drawBandana(gear.head, hx, cy, R);
+  const collar = gear.collar || (stage >= 2 ? { color: P.collar, kind: 'plain' } : null);
+  if (collar) drawCollar(collar, P, hx, cy, R, stage);
+  if (gear.head && gear.head.kind !== 'bandana') drawHeadGear(gear.head, hx, hy, R, P, f * R * 0.14);
   if (stage === 4) {
     const cx = x - side * bw * 1.15;
     const cane = () => { g.moveTo(cx, baseY); g.lineTo(cx, bodyCy - bh * 0.35); g.arc(cx + side * R * 0.12, bodyCy - bh * 0.35, R * 0.12, Math.PI, 0, side === -1); };
@@ -525,6 +525,108 @@ function drawDog(id, stage, x, baseY, o) {
   }
   if (o.mood === 'sick') E(hx + R * 0.9, hy - R * 0.8, R * 0.08, R * 0.12, '#8fd0ff', 0, '#4a90c2', R * 0.015);
   return { mouthX: hx + f * R * 0.14 + (f || 1) * R * 0.45, mouthY: hy + R * 0.45, headX: hx, headY: hy, R };
+}
+
+/* ---------- Accesorios de la tienda ---------- */
+function drawCollar(c, P, hx, cy, R, stage) {
+  const arc = () => g.ellipse(hx, cy - R * 0.2, R * 0.6, R * 0.28, 0, 0.12 * Math.PI, 0.88 * Math.PI);
+  path(arc, null, INK, R * 0.16);
+  path(arc, null, c.color, R * 0.11);
+  path(() => g.ellipse(hx, cy - R * 0.23, R * 0.6, R * 0.28, 0, 0.2 * Math.PI, 0.8 * Math.PI), null, 'rgba(255,255,255,0.35)', R * 0.025);
+  if (c.kind === 'studs') for (let i = 0; i < 7; i++) {
+    const a = (0.18 + i * 0.64 / 6) * Math.PI;
+    E(hx + Math.cos(a) * R * 0.6, cy - R * 0.2 + Math.sin(a) * R * 0.28, R * 0.045, R * 0.045, '#e8ecf2', 0, INK, R * 0.015);
+  }
+  if (c.kind === 'bell') {
+    const by = cy + R * 0.12;
+    E(hx, by, R * 0.13, R * 0.13, radial(hx, by, R * 0.13, '#fff3b0', '#e0a91c'), 0, INK, R * 0.03);
+    line(hx - R * 0.1, by, hx + R * 0.1, by, 'rgba(90,60,10,0.7)', R * 0.02);
+    E(hx, by + R * 0.06, R * 0.025, R * 0.025, INK);
+  } else if (c.kind === 'tag' || (c.kind === 'plain' && stage >= 3)) {
+    if (P.barrel && stage >= 3 && c.kind === 'plain') {
+      shape([[hx - R * 0.22, cy + R * 0.04], [hx + R * 0.22, cy + R * 0.04], [hx + R * 0.24, cy + R * 0.17], [hx + R * 0.22, cy + R * 0.3], [hx - R * 0.22, cy + R * 0.3], [hx - R * 0.24, cy + R * 0.17]], '#a0703f', R, R * 0.035, () => {
+        line(hx - R * 0.3, cy + R * 0.1, hx + R * 0.3, cy + R * 0.1, '#5a3a22', R * 0.03); line(hx - R * 0.3, cy + R * 0.24, hx + R * 0.3, cy + R * 0.24, '#5a3a22', R * 0.03);
+      }, 0.5);
+    } else if (c.kind === 'tag') {
+      path(() => heartTag(hx, cy + R * 0.16, R * 0.15), '#f2c94c', INK, R * 0.03);
+    } else E(hx, cy + R * 0.13, R * 0.09, R * 0.11, '#f2c94c', 0, INK, R * 0.03);
+  }
+}
+function heartTag(x, y, s) {
+  g.moveTo(x, y + s * 0.8);
+  g.bezierCurveTo(x - s * 1.4, y - s * 0.1, x - s * 0.6, y - s * 1.1, x, y - s * 0.35);
+  g.bezierCurveTo(x + s * 0.6, y - s * 1.1, x + s * 1.4, y - s * 0.1, x, y + s * 0.8);
+}
+function drawCoat(c, x, bodyCy, bw, bh, bpts, R) {
+  const top = bodyCy - bh * 1.3, hem = bodyCy + bh * 0.3;
+  const coat = () => {
+    g.moveTo(x - bw * 1.4, top); g.lineTo(x + bw * 1.4, top); g.lineTo(x + bw * 1.4, hem - bh * 0.12);
+    g.quadraticCurveTo(x, hem + bh * 0.38, x - bw * 1.4, hem - bh * 0.12); g.closePath();
+  };
+  g.save(); g.beginPath(); crPath(bpts); g.clip();
+  path(coat, c.color);
+  g.save(); g.beginPath(); coat(); g.clip();
+  if (c.kind === 'plaid') {
+    for (let i = -6; i <= 6; i++) {
+      g.fillStyle = 'rgba(30,10,10,0.28)'; g.fillRect(x + i * R * 0.28 - R * 0.05, top, R * 0.1, bh * 3);
+      g.fillRect(x - bw * 1.5, top + (i + 6) * R * 0.28, bw * 3, R * 0.1);
+      line(x + i * R * 0.28 + R * 0.12, top, x + i * R * 0.28 + R * 0.12, hem + bh, 'rgba(255,215,90,0.65)', R * 0.025);
+      line(x - bw * 1.5, top + (i + 6) * R * 0.28 + R * 0.12, x + bw * 1.5, top + (i + 6) * R * 0.28 + R * 0.12, 'rgba(255,215,90,0.65)', R * 0.025);
+    }
+  } else if (c.kind === 'rain') {
+    E(x - bw * 0.45, bodyCy - bh * 0.6, bw * 0.18, bh * 0.45, 'rgba(255,255,255,0.45)', 0.5);
+    for (const yy of [-0.5, -0.1]) E(x, bodyCy + bh * yy, R * 0.06, R * 0.06, '#3a2a10', 0, null);
+    path(() => { g.moveTo(x, top); g.lineTo(x, hem + bh); }, null, 'rgba(90,60,0,0.35)', R * 0.03);
+  } else if (c.kind === 'xmas') {
+    const by = bodyCy - bh * 0.25;
+    g.fillStyle = '#fdf6ea'; g.fillRect(x - bw * 1.5, by - R * 0.12, bw * 3, R * 0.24);
+    for (let i = -5; i <= 5; i++) path(() => starPath6(x + i * R * 0.3, by, R * 0.07), null, '#c0392b', R * 0.03);
+    g.fillStyle = '#fdf6ea'; g.fillRect(x - bw * 1.5, hem - bh * 0.05, bw * 3, R * 0.5);
+    for (let i = -6; i <= 6; i++) E(x + i * R * 0.22, hem + bh * 0.02, R * 0.05, R * 0.05, '#c0392b');
+  } else if (c.kind === 'puffer') {
+    for (let i = 0; i < 6; i++) path(() => { const yy = top + bh * 0.35 + i * bh * 0.32; g.moveTo(x - bw * 1.5, yy); g.quadraticCurveTo(x, yy + bh * 0.12, x + bw * 1.5, yy); }, null, 'rgba(0,0,0,0.22)', R * 0.035);
+    E(x - bw * 0.4, bodyCy - bh * 0.5, bw * 0.2, bh * 0.3, 'rgba(255,255,255,0.3)', 0.4);
+  }
+  g.fillStyle = 'rgba(60,30,10,0.18)'; g.fillRect(x + bw * 0.45, top, bw, bh * 3);
+  g.restore();
+  path(() => { g.moveTo(x + bw * 1.4, hem - bh * 0.12); g.quadraticCurveTo(x, hem + bh * 0.38, x - bw * 1.4, hem - bh * 0.12); }, null, INK, R * 0.045);
+  g.restore();
+}
+function starPath6(x, y, r) {
+  for (let i = 0; i < 3; i++) { const a = i * Math.PI / 3; g.moveTo(x - Math.cos(a) * r, y - Math.sin(a) * r); g.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); }
+}
+function drawBandana(c, hx, cy, R) {
+  const y = cy - R * 0.12;
+  shape([[hx - R * 0.62, y - R * 0.06, 0.4], [hx + R * 0.62, y - R * 0.06, 0.4], [hx + R * 0.2, y + R * 0.3], [hx, y + R * 0.55, 0], [hx - R * 0.2, y + R * 0.3]], c.color, R, R * 0.04, () => {
+    for (const [a, b] of [[-0.3, 0.05], [0.25, 0.08], [0, 0.28], [-0.12, 0.15], [0.12, 0.3]]) E(hx + a * R, y + b * R, R * 0.035, R * 0.035, 'rgba(255,255,255,0.85)');
+  }, 0.5);
+}
+function drawHeadGear(c, hx, hy, R, P, fo) {
+  const hh = R * (P.headH || 0.95), hw = R * (P.headW || 1.03);
+  if (c.kind === 'santa') {
+    const by = hy - hh * 0.72;
+    shape([[hx - hw * 0.62, by], [hx - hw * 0.3, by - R * 0.5], [hx + R * 0.2, by - R * 0.85], [hx + R * 0.75, by - R * 0.55, 0.3], [hx + R * 0.5, by - R * 0.45], [hx + hw * 0.62, by]], '#d62828', R, R * 0.05, null, 0.8);
+    E(hx + R * 0.82, by - R * 0.5, R * 0.14, R * 0.14, '#fffaf0', 0, INK, R * 0.035);
+    shape(furrify([[hx - hw * 0.72, by - R * 0.06], [hx + hw * 0.72, by - R * 0.06], [hx + hw * 0.74, by + R * 0.14], [hx - hw * 0.74, by + R * 0.14]], R * 0.04, 1), '#fffaf0', R, R * 0.04, null, 0.5);
+  } else if (c.kind === 'beanie') {
+    const by = hy - hh * 0.68;
+    shape([[hx - hw * 0.66, by], [hx - hw * 0.55, by - R * 0.42], [hx, by - R * 0.6], [hx + hw * 0.55, by - R * 0.42], [hx + hw * 0.66, by]], c.color, R, R * 0.05, () => {
+      for (let i = -4; i <= 4; i++) line(hx + i * R * 0.13, by - R * 0.55, hx + i * R * 0.15, by, 'rgba(0,0,0,0.15)', R * 0.03);
+    }, 0.8);
+    shape([[hx - hw * 0.7, by - R * 0.06], [hx + hw * 0.7, by - R * 0.06], [hx + hw * 0.72, by + R * 0.12], [hx - hw * 0.72, by + R * 0.12]], shadeColor(c.color, 0.78), R, R * 0.04, () => {
+      for (let i = -6; i <= 6; i++) line(hx + i * R * 0.11, by - R * 0.06, hx + i * R * 0.11, by + R * 0.12, 'rgba(0,0,0,0.18)', R * 0.025);
+    }, 0);
+    shape(furrify(blobPts(hx, by - R * 0.66, R * 0.15, R * 0.14, 1, 6), R * 0.04, 1), '#fffaf0', R, R * 0.035, null, 0.5);
+  } else if (c.kind === 'sunglasses') {
+    const ey = hy;
+    for (const s of [-1, 1]) path(() => { const ex = hx + fo + s * R * 0.36; g.moveTo(ex - R * 0.2, ey - R * 0.12); g.lineTo(ex + R * 0.2, ey - R * 0.12); g.quadraticCurveTo(ex + R * 0.22, ey + R * 0.2, ex, ey + R * 0.16); g.quadraticCurveTo(ex - R * 0.22, ey + R * 0.2, ex - R * 0.2, ey - R * 0.12); }, '#1d1a24', INK, R * 0.04);
+    for (const s of [-1, 1]) line(hx + fo + s * R * 0.36 - R * 0.12, hy - R * 0.06, hx + fo + s * R * 0.36 - R * 0.02, hy - R * 0.06, 'rgba(255,255,255,0.6)', R * 0.035);
+    line(hx + fo - R * 0.16, hy - R * 0.1, hx + fo + R * 0.16, hy - R * 0.1, INK, R * 0.05);
+  } else if (c.kind === 'flower') {
+    const fx = hx + hw * 0.55, fy = hy - hh * 0.6;
+    for (let i = 0; i < 5; i++) E(fx + Math.cos(i * TAU / 5) * R * 0.12, fy + Math.sin(i * TAU / 5) * R * 0.12, R * 0.1, R * 0.1, c.color, 0, INK, R * 0.025);
+    E(fx, fy, R * 0.08, R * 0.08, '#ffd23f', 0, INK, R * 0.025);
+  }
 }
 
 /* ---------- Cesta (cachorro dormido) ---------- */

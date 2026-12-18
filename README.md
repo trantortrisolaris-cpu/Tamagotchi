@@ -6,25 +6,57 @@ Labrador, Golden Retriever, Pastor Alemán, Bulldog Francés, Bulldog Inglés, B
 Chihuahua, Teckel, Husky Siberiano, Corgi, Carlino, Dálmata, Border Collie, Shiba Inu, Pomerania,
 Yorkshire, Schnauzer, Bóxer, Rottweiler, Dóberman, Cocker Spaniel, Galgo, San Bernardo y Shih Tzu.
 
-## Fases de vida
-El cachorro empieza dormido en su cesta (tócala para despertarlo) y luego pasa por:
+## Adopción
+Solo eliges el **nombre**: la raza del cachorro es **aleatoria**. Empieza dormido en su cesta (tócala para despertarlo).
 
+## Fases de vida
 | Fase | Cuándo |
 |---|---|
 | Cachorro | al despertar |
-| Joven | nivel 5 (collar) |
-| Adulto | nivel 12 (chapa o barril, según la raza) |
+| Joven | nivel 5 |
+| Adulto | nivel 12 |
 | Abuelito | nivel 25 (gafas, bastón, anda más despacio) |
 
-## Cómo se juega
-- **Comer**: pienso (hambre), hueso (felicidad) o pastel (¡con moderación!).
-- **Jugar**: adivina hacia dónde mirará.
-- **Entrenar**: pulsa en el momento justo.
-- **Pasear**: usa el **acelerómetro** del móvil como podómetro. Camina con la app abierta y tu
-  perro andará contigo. Los pasos suben su estadística de **Forma**. La meta diaria es 3000 pasos.
-- **Limpiar**, **Medicina** y **Dormir**. Tócalo para acariciarlo.
-- El tiempo sigue pasando con la app cerrada. De noche (22:00–7:00) se duerme solo. Si pasa
-  más o menos un día sin cuidados, se va a vivir a una granja y toca adoptar otro cachorro.
+## Afinidad 💞
+Un perro nuevo no te conoce. La afinidad sube dándole de comer (más con la comida buena de la tienda),
+jugando, paseando, bañándolo, curándolo y acariciándolo. Por debajo de 40 **no siempre obedece**: puede
+negarse a bañarse, a dormir, a pasear o a entrenar, y en los minijuegos se distrae más.
+
+Si pasa hambre, se aburre, está sucio o no lo visitas en más de 10 horas, la afinidad baja. Si llega a 0
+(o su salud a 0) **se va**, y entre **12 y 24 horas después** llega otro perro de otra raza. Las monedas y
+los objetos de la tienda se conservan.
+
+## Minijuegos
+- **¡Al vuelo!**: arrastra el dedo para mover al perro y atrapar pelotas, huesos y frisbis. El chocolate
+  quita una vida (es tóxico para los perros). Combos de hasta x4.
+- **Agility**: toca para saltar vallas, conos, troncos y charcos mientras corre por el parque. Más afinidad = más vidas.
+- **¿Dónde está el hueso?**: sigue la maceta que esconde el hueso mientras se barajan. El botón *¡Busca!*
+  hace que tu perro lo olfatee… acierta más cuanto más te quiere.
+- **Entrenar**: pulsa en el momento justo; con más afinidad la marca va más lenta.
+
+## Tienda 🪙
+Las monedas se ganan en los minijuegos, entrenando, caminando (1 por cada 100 pasos), con el objetivo
+diario de pasos, al subir de nivel y con la visita diaria (con racha).
+
+- **Comida**: galletas, pienso premium, comida casera y pastel (más afinidad cuanto mejor).
+- **Ropa**: collares, abrigo, plumífero, chubasquero, jersey navideño, gorros, pañuelo, gafas de sol.
+- **Juguetes**: frisbi (vale doble en *¡Al vuelo!*), cuerda, patito, hueso de goma (se aburre menos).
+- **Hogar**: cama mullida, comedero automático, caseta de lujo y piscina hinchable.
+
+## Hora y clima reales de Madrid
+La hora del juego es la de Madrid (`Europe/Madrid`): el sol, la luna, el amanecer y el atardecer siguen
+las horas reales, y de 22:00 a 7:00 se duerme solo. El clima se consulta en
+[Open-Meteo](https://open-meteo.com/) (sin clave) cada 15 minutos: nubes, lluvia, nieve, niebla o tormenta
+aparecen en el jardín y afectan al perro (con frío necesita abrigo; con lluvia, chubasquero; con calor se cansa).
+
+El jardín cambia con las **estaciones**: cerezo en flor en primavera, manzanas y girasoles en verano, hojas
+que caen en otoño y ramas desnudas en invierno; en Navidad hay luces en la casa.
+
+Para probar escenarios: `index.html?hour=21.5&weather=snow&season=winter&temp=-2&date=1-15`.
+
+## Pasear
+Usa el **acelerómetro** del móvil como podómetro. Camina con la app abierta y tu perro andará contigo.
+Los pasos suben su **Forma**. La meta diaria es 3000 pasos.
 
 > Los pasos solo se cuentan con la app abierta en primer plano.
 
@@ -41,8 +73,11 @@ Para una versión con número: `git tag v1.0.0 && git push origin v1.0.0`.
 HTML/CSS/JS puro en `www/`, sin dependencias: abre `www/index.html` o ejecuta `npm run serve`.
 
 ```
-www/dogs.js   catálogo de razas y dibujo vectorial paramétrico de perros
-www/game.js   lógica, simulación, podómetro, escena e interfaz
+www/dogs.js        catálogo de razas, dibujo vectorial de perros y accesorios
+www/scene.js       escenario: hora y clima de Madrid, estaciones, casa, árbol, caseta, efectos
+www/shop.js        catálogo de la tienda
+www/minigames.js   minijuegos (¡Al vuelo!, Agility, ¿Dónde está el hueso?)
+www/game.js        lógica, afinidad, simulación, podómetro, tienda e interfaz
 ```
 
 Para añadir una raza, crea una entrada en `BREEDS` (`www/dogs.js`) combinando orejas

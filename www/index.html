@@ -15,6 +15,7 @@
         <div id="petInfo"></div>
       </div>
       <div class="hdr-btns">
+        <button id="wxChip" class="chip" aria-label="Clima en Madrid">☀️ --°</button>
         <button id="btnSound" class="icon-btn" aria-label="Sonido">🔊</button>
         <button id="btnMenu" class="icon-btn" aria-label="Menú">⚙️</button>
       </div>
@@ -24,36 +25,41 @@
       <canvas id="scene" width="128" height="96"></canvas>
       <div id="toast"></div>
     </div>
+    <div id="advice" class="hidden"></div>
 
     <div id="xpRow">
       <span id="lvl">Nv. 1</span>
       <div class="bar xp"><div id="xpFill"></div></div>
+      <span id="coins">🪙 0</span>
     </div>
 
     <div id="stats"></div>
 
     <div id="panels">
       <div class="panel" id="p-actions">
-        <button class="act" data-act="food"><span>🍓</span>Comer</button>
+        <button class="act" data-act="food"><span>🍖</span>Comer</button>
         <button class="act" data-act="play"><span>🎾</span>Jugar</button>
         <button class="act" data-act="train"><span>💪</span>Entrenar</button>
         <button class="act" data-act="walk"><span>🚶</span>Pasear</button>
-        <button class="act" data-act="clean"><span>🧽</span>Limpiar</button>
+        <button class="act" data-act="clean"><span>🧽</span>Bañar</button>
         <button class="act" data-act="medicine"><span>💊</span>Medicina</button>
         <button class="act" data-act="lights"><span id="lightIcon">🌙</span><b id="lightLbl">Dormir</b></button>
+        <button class="act" data-act="shop"><span>🛒</span>Tienda</button>
       </div>
 
-      <div class="panel hidden" id="p-food">
-        <button class="act" data-food="main"><span>🥣</span><b>Pienso</b><small>+Hambre</small></button>
-        <button class="act" data-food="treat"><span>🦴</span>Hueso<small>+Felicidad</small></button>
-        <button class="act" data-food="cake"><span>🍰</span>Pastel<small>+Todo, -Salud</small></button>
+      <div class="panel hidden" id="p-food"></div>
+
+      <div class="panel hidden" id="p-games">
+        <button class="act game" data-game="catch"><span>🎾</span><b>¡Al vuelo!</b><small>Atrapa lo que cae, sin chocolate</small></button>
+        <button class="act game" data-game="agility"><span>🏁</span><b>Agility</b><small>Salta vallas y charcos</small></button>
+        <button class="act game" data-game="hide"><span>🪴</span><b>¿Dónde está el hueso?</b><small>Sigue la maceta</small></button>
         <button class="act back" data-back>↩ Volver</button>
       </div>
 
-      <div class="panel hidden" id="p-game">
-        <div class="gtext" id="gameText">¿Hacia dónde mirará?</div>
-        <button class="act big" data-dir="-1">◀</button>
-        <button class="act big" data-dir="1">▶</button>
+      <div class="panel hidden" id="p-mg">
+        <div class="gtext" id="mgText"></div>
+        <button class="act" id="mgAction">¡Salta!</button>
+        <button class="act back" id="mgQuit">Salir</button>
       </div>
 
       <div class="panel hidden" id="p-walk">
@@ -69,6 +75,11 @@
         <div id="trainBar"><div id="trainZone"></div><div id="trainZone2"></div><div id="trainMark"></div></div>
         <button class="act wide" id="trainHit">¡YA!</button>
       </div>
+
+      <div class="panel hidden" id="p-away">
+        <div class="gtext" id="awayText"></div>
+        <button class="act wide" id="awayShop">🛒 Ir a la tienda</button>
+      </div>
     </div>
   </div>
 
@@ -76,21 +87,47 @@
   <div class="overlay" id="startScreen">
     <div class="card">
       <h1>🐾 Huellitas</h1>
-      <p>Elige la raza de tu cachorro y cuídalo durante toda su vida.</p>
-      <div id="breedChoices"></div>
-      <label class="name-lbl">Nombre (opcional)
-        <input id="nameInput" maxlength="12" placeholder="Nombre de tu perro" />
+      <p>En la protectora hay un cachorro esperando un hogar. No sabrás de qué raza es hasta que lo conozcas…</p>
+      <label class="name-lbl">¿Cómo lo vas a llamar?
+        <input id="nameInput" maxlength="12" placeholder="Nombre de tu perro" autocomplete="off" />
       </label>
-      <button id="btnStart" class="primary" disabled>¡Empezar!</button>
+      <button id="btnStart" class="primary" disabled>¡Adoptar!</button>
     </div>
   </div>
 
-  <!-- Fin de partida -->
+  <!-- El perro se ha ido -->
   <div class="overlay hidden" id="gameOver">
     <div class="card">
-      <h2>Hasta pronto…</h2>
+      <h2>Se ha ido…</h2>
       <p id="goText"></p>
-      <button id="btnRestart" class="primary">Adoptar otro cachorro</button>
+      <button id="btnRestart" class="primary">Entendido</button>
+    </div>
+  </div>
+
+  <!-- Llega un perro nuevo -->
+  <div class="overlay hidden" id="arrival">
+    <div class="card">
+      <h2>¡Alguien llama a la puerta!</h2>
+      <canvas id="arrivalCanvas" width="110" height="110"></canvas>
+      <p id="arrivalBreed"></p>
+      <label class="name-lbl">Ponle nombre
+        <input id="arrivalName" maxlength="12" placeholder="Nombre de tu perro" autocomplete="off" />
+      </label>
+      <button id="btnWelcome" class="primary" disabled>Darle la bienvenida</button>
+    </div>
+  </div>
+
+  <!-- Tienda -->
+  <div class="overlay hidden" id="shop">
+    <div class="card shop">
+      <h2>Tienda</h2>
+      <div class="shop-coins">🪙 <b id="shopCoins">0</b></div>
+      <div id="shopTabs">
+        <button data-tab="food">🍖 Comida</button><button data-tab="wear">🧥 Ropa</button><button data-tab="toys">🎾 Juguetes</button><button data-tab="home">🏠 Hogar</button>
+      </div>
+      <canvas id="shopPreview" class="hidden"></canvas>
+      <div id="shopList"></div>
+      <button id="btnCloseShop" class="primary">Cerrar</button>
     </div>
   </div>
 
@@ -109,22 +146,25 @@
     <div class="card help">
       <h2>Cómo jugar</h2>
       <ul>
-        <li><b>Comer</b>: el pienso llena el hambre; el hueso da felicidad. ¡Ojo con el pastel!</li>
-        <li><b>Jugar</b>: adivina hacia dónde mirará. Sube la felicidad.</li>
-        <li><b>Entrenar</b>: pulsa en el momento justo para ganar experiencia.</li>
-        <li><b>Pasear</b>: camina con el móvil y tu perro andará contigo. Los pasos mejoran su <b>Forma</b>. Meta: 3000 pasos al día.</li>
-        <li><b>Limpiar</b>: recoge las caquitas o enfermará.</li>
-        <li><b>Medicina</b>: cura cuando esté enfermo.</li>
-        <li><b>Dormir</b>: apaga la luz para que recupere energía. De noche se duerme solo.</li>
-        <li>Toca a tu perro para acariciarlo.</li>
+        <li>El perro que te toca es <b>aleatorio</b>: solo eliges su nombre.</li>
+        <li><b>Afinidad 💞</b>: al principio no te conoce. Sube dándole de comer, jugando, paseando, bañándolo y acariciándolo. Por debajo de 40 <b>no siempre te obedece</b> (bañarse, dormir, pasear, entrenar).</li>
+        <li>Si no le das de comer, no juegas con él o no le visitas, la afinidad baja. Si llega a 0, <b>se irá</b>, y entre 12 y 24 horas después llegará otro perro de otra raza.</li>
+        <li><b>Jugar</b>: tres minijuegos. En <i>¡Al vuelo!</i> arrastras el dedo para atrapar pelotas y huesos (¡el chocolate es malo para los perros!). En <i>Agility</i> tocas para saltar. En <i>¿Dónde está el hueso?</i> sigues la maceta; tu perro puede olfatearlo… si te hace caso.</li>
+        <li><b>Monedas 🪙</b>: se ganan en los minijuegos, entrenando, caminando (1 por cada 100 pasos), subiendo de nivel y con la visita diaria.</li>
+        <li><b>Tienda</b>: comida mejor (más afinidad), collares, abrigos, gorros, juguetes y cosas para su casa.</li>
+        <li>La <b>hora y el clima</b> son los reales de <b>Madrid</b>. Con frío necesita abrigo; con lluvia, chubasquero. El jardín cambia con las estaciones.</li>
+        <li><b>Pasear</b>: camina con el móvil y tu perro andará contigo. Meta: 3000 pasos al día.</li>
+        <li>De noche (22:00–7:00, hora de Madrid) se duerme solo. Toca a tu perro para acariciarlo.</li>
         <li>Fases de vida: <b>cachorro → joven</b> (nivel 5) <b>→ adulto</b> (nivel 12) <b>→ abuelito</b> (nivel 25).</li>
-        <li>El tiempo pasa aunque cierres la app. Los pasos solo se cuentan con la app abierta.</li>
       </ul>
       <button id="btnCloseHelp" class="primary">Entendido</button>
     </div>
   </div>
 
   <script src="dogs.js"></script>
+  <script src="scene.js"></script>
+  <script src="shop.js"></script>
+  <script src="minigames.js"></script>
   <script src="game.js"></script>
 </body>
 </html>
