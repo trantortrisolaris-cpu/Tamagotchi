@@ -1,8 +1,8 @@
 {
-  "name": "huellitas",
+  "name": "pupkin",
   "version": "1.0.0",
   "private": true,
-  "description": "Huellitas: mascota virtual estilo tamagotchi con 25 razas de perro",
+  "description": "Pupkin: perrito virtual estilo tamagotchi con 25 razas, trucos, minijuegos y 6 idiomas",
   "scripts": {
     "serve": "npx --yes http-server www -p 8080 -c-1",
     "cap:add": "cap add android",

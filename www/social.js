@@ -1,6 +1,6 @@
 'use strict';
 /* =========================================================
-   Huellitas — modo multijugador: «quedadas» con un amigo
+   Pupkin — modo multijugador: «quedadas» con un amigo
    Dos móviles se encuentran con un código de 4 letras. Los mensajes
    viajan por servidores MQTT públicos (sin cuenta ni servidor propio):
    se usan varios a la vez y se descartan los duplicados, así basta con
@@ -143,7 +143,7 @@ function friendsConnect(code, joiner) {
   NET.join(code, onNetMsg);
   sfx('click'); renderFriends();
   setTimeout(() => {
-    if (FR.state === 'wait' && FR.code === code && !NET.up) { toast('No se puede conectar con la quedada. ¿Tienes internet?', 3500); renderFriends(); }
+    if (FR.state === 'wait' && FR.code === code && !NET.up) { toast(tx('No se puede conectar con la quedada. ¿Tienes internet?'), 3500); renderFriends(); }
   }, 10000);
 }
 function peerGone() {
@@ -157,7 +157,7 @@ function friendsLeave(silent) {
   if (MG && MG.duo) MG.finish(true, true);
   NET.leave();
   Object.assign(FR, { state: 'off', code: '', peer: null, peerId: '', pending: '' });
-  if (!silent) toast('Os habéis despedido. ¡Hasta la próxima quedada!');
+  if (!silent) toast(tx('Os habéis despedido. ¡Hasta la próxima quedada!'));
   renderFriends();
 }
 
@@ -167,11 +167,11 @@ function friendsTick() {
   const now = Date.now();
   if (NET.up && now - FR.lastSent > 2500) { FR.lastSent = now; NET.send('p', myProfile()); }
   if (FR.state === 'on' && now - FR.lastHeard > 15000) {
-    toast(`Se ha perdido la conexión con ${FR.peer.n}. Seguís en la quedada ${FR.code}…`, 3500);
+    toast(tx('Se ha perdido la conexión con {name}. Seguís en la quedada {code}…', { name: FR.peer.n, code: FR.code }), 3500);
     peerGone();
   }
   if (FR.pending && now - FR.pendingAt > (FR.pending === 'breed' ? 40000 : 9000)) {
-    FR.pending = ''; toast('Tu amigo no responde.');
+    FR.pending = ''; toast(tx('Tu amigo no responde.'));
   }
   if (panel === 'friends') renderFriends();
 }
@@ -190,7 +190,7 @@ function onNetMsg(m) {
       FR.happyUntil = performance.now() + 3000;
       NET.send('p', myProfile()); FR.lastSent = Date.now();
       sfx('bark'); burst('heart', 4, FR.x);
-      toast(`🐾 ¡${d.n} ha venido a jugar a tu jardín!`, 3500);
+      toast('🐾 ' + tx('¡{name} ha venido a jugar a tu jardín!', { name: d.n }), 3500);
       if (panel !== 'friends' && panel === 'actions') showPanel('friends'); else renderFriends();
     }
     return;
@@ -198,17 +198,17 @@ function onNetMsg(m) {
   if (!FR.peerId) return;
   FR.lastHeard = Date.now();
   switch (m.t) {
-    case 'bye': toast(`${FR.peer.n} se ha ido a casa. ¡Hasta pronto!`, 3000); peerGone(); break;
+    case 'bye': toast(tx('{name} se ha ido a casa. ¡Hasta pronto!', { name: FR.peer.n }), 3000); peerGone(); break;
     case 'pet':
-      toast(`💞 Tu amigo acaricia a ${displayName()}.`, 1800);
+      toast('💞 ' + tx('Tu amigo acaricia a {name}.', { name: displayName() }), 1800);
       happyFor(1200); burst('heart', 2); S.happy = clamp(S.happy + 1); break;
     case 'greq': onGameRequest(); break;
     case 'gok': if (FR.pending === 'game') { FR.pending = ''; startDuo(true); } break;
-    case 'gno': FR.pending = ''; toast(d.why || 'Ahora no puede jugar.', 3000); break;
+    case 'gno': FR.pending = ''; toast(d.why || tx('Ahora no puede jugar.'), 3000); break;
     case 'gs': case 'gi': case 'gend': case 'gquit': if (MG && MG.duo) MG.net(m); break;
     case 'breq': onBreedRequest(); break;
     case 'byes': if (FR.pending === 'breed') { FR.pending = ''; makeLitter(); } break;
-    case 'bno': FR.pending = ''; toast(d.why || `${FR.peer.n} prefiere esperar.`, 3500); break;
+    case 'bno': FR.pending = ''; toast(d.why || tx('{name} prefiere esperar.', { name: FR.peer.n }), 3500); break;
     case 'litter': receiveLitter(d); break;
   }
 }
@@ -269,27 +269,27 @@ function drawFamily(t, now, dt) {
 
 /* ---------------- Jugar juntos: ¡a por la pelota! ---------------- */
 function gameBlock() {
-  if (!hasDog() || S.stage === 0) return 'tu perro aún no se ha despertado';
-  if (S.sleeping) return `${displayName()} está durmiendo`;
-  if (S.energy < 15) return `${displayName()} está demasiado cansado`;
-  if (MG || T.running || S.walk) return `${displayName()} está ocupado`;
+  if (!hasDog() || S.stage === 0) return tx('tu perro aún no se ha despertado');
+  if (S.sleeping) return tx('{name} está durmiendo', { name: displayName() });
+  if (S.energy < 15) return tx('{name} está demasiado cansado', { name: displayName() });
+  if (MG || T.running || S.walk) return tx('{name} está ocupado', { name: displayName() });
   return '';
 }
 function friendsPlay() {
   if (FR.state !== 'on') return;
   const b = gameBlock();
   if (b) { toast(cap(b) + '.'); sfx('no'); return; }
-  if (FR.peer.sl) { toast(`${FR.peer.n} está durmiendo.`); return; }
+  if (FR.peer.sl) { toast(tx('{name} está durmiendo.', { name: FR.peer.n })); return; }
   FR.pending = 'game'; FR.pendingAt = Date.now();
   NET.send('greq', {}); sfx('click');
-  toast(`Llamando a ${FR.peer.n}…`);
+  toast(tx('Llamando a {name}…', { name: FR.peer.n }));
 }
 function onGameRequest() {
   // si los dos pulsan a la vez, organiza el de id menor
   if (FR.pending === 'game' && NET.id < FR.peerId) return;
   FR.pending = '';
   const b = gameBlock();
-  if (b) { NET.send('gno', { why: `No puede jugar ahora: ${b}.` }); return; }
+  if (b) { NET.send('gno', { why: tx('No puede jugar ahora: {why}.', { why: b }) }); return; }
   NET.send('gok', {});
   startDuo(false);
 }
@@ -312,7 +312,7 @@ function makeDuo(auth) {
   return {
     duo: true, auth, time: 45, floats: [], ball, me: 0, them: 0, sendT: 0, done: false, lastS: 0,
     x: auth ? 100 : 220, target: auth ? 100 : 220, ox: auth ? 220 : 100, oxs: auth ? 220 : 100, facing: 0, ofacing: 0, peer: FR.peer,
-    intro: `Arrastra el dedo para mover a ${displayName()}. ¡Coge la pelota antes que ${FR.peer.n}!`,
+    intro: tx('Arrastra el dedo para mover a {name}. ¡Coge la pelota antes que {peer}!', { name: displayName(), peer: FR.peer.n }),
     pointer(type, x) { if (type !== 'up') this.target = clamp(x, 24, W - 24); },
     throwBall() {
       const left = Math.random() < 0.5;
@@ -354,7 +354,7 @@ function makeDuo(auth) {
       this.celebrate(who === 'me');
     },
     celebrate(mine) {
-      floatText(this, mine ? this.x : this.oxs, GROUND - 92, mine ? '¡Mía!' : `¡De ${FR.peer ? FR.peer.n : 'tu amigo'}!`, mine ? '#f2c14e' : '#efe3cc');
+      floatText(this, mine ? this.x : this.oxs, GROUND - 92, mine ? tx('¡Mía!') : tx('¡De {name}!', { name: FR.peer ? FR.peer.n : tx('tu amigo') }), mine ? '#f2c14e' : '#efe3cc');
       if (mine) { sfx('win'); burst('star', 3, this.x); } else sfx('tap');
     },
     net(m) {
@@ -368,7 +368,7 @@ function makeDuo(auth) {
         if (d.a > this.them) this.celebrate(false);
         this.me = d.b; this.them = d.a; this.time = d.t; this.ox = d.x;
       } else if (m.t === 'gend' && !this.auth) { this.me = d.b; this.them = d.a; this.end(); }
-      else if (m.t === 'gquit') { toast(`${FR.peer ? FR.peer.n : 'Tu amigo'} ha dejado el juego.`); this.end(); }
+      else if (m.t === 'gquit') { toast(tx('{name} ha dejado el juego.', { name: FR.peer ? FR.peer.n : tx('Tu amigo') })); this.end(); }
     },
     draw(t, now, dt) {
       const P = FR.peer || this.peer;
@@ -381,7 +381,7 @@ function makeDuo(auth) {
         drawBall(ball.x, ball.y - 5);
       }
       nameTag(`${P.n} ${sexIcon(P.sx)}`, this.oxs, oi.headY - oi.R * 1.55);
-      nameTag('Tú', this.x, mi.headY - mi.R * 1.55);
+      nameTag(tx('Tú'), this.x, mi.headY - mi.R * 1.55);
       drawFloats(this, dt);
     },
     hud() {
@@ -396,7 +396,7 @@ function makeDuo(auth) {
       const P = FR.peer || this.peer;
       const win = this.me > this.them, tie = this.me === this.them;
       finishMinigame({ coins: 6 + this.me * 3 + (win ? 6 : 0), happy: 22, energy: 12, hunger: 6, fitness: 5, aff: win ? 2.5 : 2, xp: 14 + this.me * 3 },
-        tie ? `¡Empate a ${this.me}! Qué bien se lo han pasado.` : win ? `¡${displayName()} gana ${this.me} a ${this.them}!` : `${P.n} gana ${this.them} a ${this.me}. ¡La próxima!`);
+        tie ? tx('¡Empate a {n}! Qué bien se lo han pasado.', { n: this.me }) : win ? tx('¡{name} gana {a} a {b}!', { name: displayName(), a: this.me, b: this.them }) : tx('{name} gana {a} a {b}. ¡La próxima!', { name: P.n, a: this.them, b: this.me }));
       if (FR.state !== 'off') showPanel('friends');
     },
     finish(quit, silent) { if (quit && !silent && NET.up) NET.send('gquit', {}); this.end(); },
@@ -406,29 +406,29 @@ function makeDuo(auth) {
 /* ---------------- Cachorros ---------------- */
 function breedBlock() {
   const P = FR.peer;
-  if (!P) return 'no hay ningún amigo en la quedada';
-  if (S.stage !== 3 || P.st !== 3) return 'los dos tienen que ser adultos (ni cachorros, ni jóvenes, ni abuelitos)';
-  if (S.sex === P.sx) return `hace falta un macho y una hembra, y los dos son ${S.sex === 'f' ? 'hembras' : 'machos'}`;
-  if (S.sleeping || P.sl) return 'los dos tienen que estar despiertos';
-  if (S.sick || P.sick) return 'los dos tienen que estar sanos';
-  if (S.affinity < 40) return `${displayName()} necesita afinidad 40 o más contigo`;
-  if (P.af < 40) return `${P.n} necesita más afinidad con su dueño`;
+  if (!P) return tx('no hay ningún amigo en la quedada');
+  if (S.stage !== 3 || P.st !== 3) return tx('los dos tienen que ser adultos (ni cachorros, ni jóvenes, ni abuelitos)');
+  if (S.sex === P.sx) return S.sex === 'f' ? tx('hace falta un macho y una hembra, y los dos son hembras') : tx('hace falta un macho y una hembra, y los dos son machos');
+  if (S.sleeping || P.sl) return tx('los dos tienen que estar despiertos');
+  if (S.sick || P.sick) return tx('los dos tienen que estar sanos');
+  if (S.affinity < 40) return tx('{name} necesita afinidad 40 o más contigo', { name: displayName() });
+  if (P.af < 40) return tx('{name} necesita más afinidad con su dueño', { name: P.n });
   const day = 24 * 3600e3, now = Date.now();
-  if (now - (S.lastLitter || 0) < day || now - (P.lit || 0) < day) return 'ya han tenido una camada hace poco (una al día)';
-  if (S.family.length >= FAMILY_MAX || P.fam >= FAMILY_MAX) return `la familia ya está completa (máximo ${FAMILY_MAX} perros más)`;
+  if (now - (S.lastLitter || 0) < day || now - (P.lit || 0) < day) return tx('ya han tenido una camada hace poco (una al día)');
+  if (S.family.length >= FAMILY_MAX || P.fam >= FAMILY_MAX) return tx('la familia ya está completa (máximo {n} perros más)', { n: FAMILY_MAX });
   return '';
 }
 function friendsBreed() {
   if (FR.state !== 'on') return;
   const b = breedBlock();
-  if (b) { toast(`No pueden tener cachorros: ${b}.`, 3800); sfx('no'); return; }
+  if (b) { toast(tx('No pueden tener cachorros: {why}.', { why: b }), 3800); sfx('no'); return; }
   FR.pending = 'breed'; FR.pendingAt = Date.now();
   NET.send('breq', {}); sfx('click');
-  toast(`Preguntando al dueño de ${FR.peer.n}…`, 3000);
+  toast(tx('Preguntando al dueño de {name}…', { name: FR.peer.n }), 3000);
 }
 function onBreedRequest() {
   const b = breedBlock();
-  if (b) { NET.send('bno', { why: `No puede ser: ${b}.` }); return; }
+  if (b) { NET.send('bno', { why: tx('No puede ser: {why}.', { why: b }) }); return; }
   const c = $('#breedAskCanvas');
   const k = Math.min(3, window.devicePixelRatio || 1);
   c.width = 220 * k; c.height = 110 * k;
@@ -438,7 +438,7 @@ function onBreedRequest() {
     drawHead(S.species, 3, 162, 62, 30, { t: 0, mood: 'happy', facing: -1 });
     path(() => heartPath(110, 50, 13), '#e0344e', INK, 2);
   });
-  $('#breedAskText').textContent = `${FR.peer.n} y ${displayName()} se llevan de maravilla. ¿Quieres que tengan cachorros? Cada uno os llevaréis uno a casa.`;
+  $('#breedAskText').textContent = tx('{peer} y {name} se llevan de maravilla. ¿Quieres que tengan cachorros? Cada uno os llevaréis uno a casa.', { peer: FR.peer.n, name: displayName() });
   $('#breedAsk').classList.remove('hidden');
 }
 function makeLitter() {
@@ -470,7 +470,7 @@ function showLitter(pups, idx) {
   });
   const P = ensureBreed(litterPick.sp);
   const f = litterPick.sx === 'f';
-  $('#litterText').textContent = `¡${pups.length} cachorros! El tuyo (marcado) es ${f ? 'una hembra' : 'un macho'} ${sexIcon(litterPick.sx)}: ${P.mix ? P.label.toLowerCase() : 'de raza ' + P.label}. Los demás se van con familias que los cuidarán muy bien.`;
+  $('#litterText').textContent = tx(f ? '¡{n} cachorros! El tuyo (marcado) es una hembra {icon}: {breed}. Los demás se van con familias que los cuidarán muy bien.' : '¡{n} cachorros! El tuyo (marcado) es un macho {icon}: {breed}. Los demás se van con familias que los cuidarán muy bien.', { n: pups.length, icon: sexIcon(litterPick.sx), breed: P.mix ? P.label.toLowerCase() : tx('de raza {b}', { b: P.label }) });
   $('#litterName').value = '';
   $('#litterOk').disabled = true;
   $('#litter').classList.remove('hidden');
@@ -483,7 +483,7 @@ function adoptPup() {
   litterPick = null;
   $('#litter').classList.add('hidden');
   save(); updateUI();
-  toast(`¡${name} ya es de la familia! Desde el menú ⚙️ puedes elegir a quién cuidar.`, 4000);
+  toast(tx('¡{name} ya es de la familia! Desde el menú ⚙️ puedes elegir a quién cuidar.', { name }), 4000);
 }
 
 /* ---------------- Interfaz ---------------- */
@@ -495,17 +495,17 @@ function renderFriends() {
   $('#frOn').classList.toggle('hidden', st !== 'on');
   $('#frLeave').classList.toggle('hidden', st === 'off');
   if (st === 'off') {
-    $('#frText').textContent = 'Juntad a vuestros perros: uno crea la quedada y el otro escribe su código (hace falta internet).';
+    $('#frText').textContent = tx('Juntad a vuestros perros: uno crea la quedada y el otro escribe su código (hace falta internet).');
   } else if (st === 'wait') {
     $('#frCodeShow').textContent = FR.code;
-    $('#frText').textContent = !NET.up ? 'Conectando…'
-      : FR.joiner ? `Buscando la quedada ${FR.code}… Tu amigo tiene que tenerla abierta.`
-        : 'Esperando a tu amigo: dile que pulse «Unirme» y escriba este código.';
+    $('#frText').textContent = !NET.up ? tx('Conectando…')
+      : FR.joiner ? tx('Buscando la quedada {code}… Tu amigo tiene que tenerla abierta.', { code: FR.code })
+        : tx('Esperando a tu amigo: dile que pulse «Unirme» y escriba este código.');
   } else {
     const P = FR.peer;
-    $('#frText').textContent = `${P.n} (${sexIcon(P.sx)} ${breedStageName(P.sp, P.st).toLowerCase()}, nivel ${P.lv}) está en tu jardín${P.sl ? ', durmiendo' : ''}. ¡Tócalo para acariciarlo!`;
+    $('#frText').textContent = tx(P.sl ? '{name} ({info}, nivel {lv}) está en tu jardín, durmiendo. ¡Tócalo para acariciarlo!' : '{name} ({info}, nivel {lv}) está en tu jardín. ¡Tócalo para acariciarlo!', { name: P.n, info: sexIcon(P.sx) + ' ' + breedStageName(P.sp, P.st).toLowerCase(), lv: P.lv });
     const b = breedBlock();
-    $('#frBreedInfo').textContent = b ? 'Ahora no pueden' : '¡Pueden tener!';
+    $('#frBreedInfo').textContent = b ? tx('Ahora no pueden') : tx('¡Pueden tener!');
     $('#frBreed').classList.toggle('off', !!b);
   }
   updateFriendBadge();
@@ -515,7 +515,7 @@ function bindFriends() {
   $('#frJoinShow').onclick = () => { $('#frJoinRow').classList.toggle('hidden'); $('#frCode').focus(); };
   const join = () => {
     const c = $('#frCode').value.trim().toUpperCase();
-    if (!/^[A-Z0-9]{4}$/.test(c)) { toast('El código tiene 4 letras o números.'); return; }
+    if (!/^[A-Z0-9]{4}$/.test(c)) { toast(tx('El código tiene 4 letras o números.')); return; }
     $('#frJoinRow').classList.add('hidden');
     friendsConnect(c, true);
   };
@@ -528,11 +528,11 @@ function bindFriends() {
   $('#frBack').onclick = () => { sfx('click'); showPanel('actions'); };
   $('#breedYes').onclick = () => {
     $('#breedAsk').classList.add('hidden');
-    const b = FR.peer ? breedBlock() : 'tu amigo se ha ido';
-    if (b) { toast(`Ya no puede ser: ${b}.`); NET.send('bno', { why: `No puede ser: ${b}.` }); return; }
-    NET.send('byes', {}); toast('¡Qué ilusión! 💕', 2500);
+    const b = FR.peer ? breedBlock() : tx('tu amigo se ha ido');
+    if (b) { toast(tx('Ya no puede ser: {why}.', { why: b })); NET.send('bno', { why: tx('No puede ser: {why}.', { why: b }) }); return; }
+    NET.send('byes', {}); toast(tx('¡Qué ilusión! 💕'), 2500);
   };
-  $('#breedNo').onclick = () => { $('#breedAsk').classList.add('hidden'); NET.send('bno', { why: `El dueño de ${displayName()} prefiere esperar.` }); };
+  $('#breedNo').onclick = () => { $('#breedAsk').classList.add('hidden'); NET.send('bno', { why: tx('El dueño de {name} prefiere esperar.', { name: displayName() }) }); };
   $('#litterName').addEventListener('input', () => { $('#litterOk').disabled = !$('#litterName').value.trim(); });
   $('#litterName').addEventListener('keydown', e => { if (e.key === 'Enter') adoptPup(); });
   $('#litterOk').onclick = adoptPup;

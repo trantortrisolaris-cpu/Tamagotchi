@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#140c12" />
-  <title>Huellitas</title>
+  <title>Pupkin</title>
   <link rel="icon" type="image/png" href="icon.png" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   <link rel="stylesheet" href="style.css" />
@@ -13,7 +13,7 @@
   <div id="app">
     <header>
       <div id="title">
-        <div id="petName">Huellitas</div>
+        <div id="petName">Pupkin</div>
         <div id="petInfo"></div>
       </div>
       <div class="hdr-btns">
@@ -79,15 +79,11 @@
 
       <div class="panel hidden" id="p-food"></div>
 
-      <div class="panel hidden" id="p-games">
-        <button class="act game" data-game="catch"><span>🎾</span><b>¡Al vuelo!</b><small>Atrapa lo que cae, sin chocolate</small></button>
-        <button class="act game" data-game="agility"><span>🏁</span><b>Agility</b><small>Salta vallas y charcos</small></button>
-        <button class="act game" data-game="hide"><span>🪴</span><b>¿Dónde está el hueso?</b><small>Sigue la maceta</small></button>
-        <button class="act back" data-back>↩ Volver</button>
-      </div>
+      <div class="panel hidden" id="p-games"></div>
 
       <div class="panel hidden" id="p-mg">
         <div class="gtext" id="mgText"></div>
+        <div id="mgBtns" class="hidden"></div>
         <button class="act" id="mgAction">¡Salta!</button>
         <button class="act back" id="mgQuit">Salir</button>
       </div>
@@ -104,6 +100,13 @@
         <div class="gtext" id="trainText">¡Pulsa cuando la marca esté en el centro!</div>
         <div id="trainBar"><div id="trainZone"></div><div id="trainZone2"></div><div id="trainMark"></div></div>
         <button class="act wide" id="trainHit">¡YA!</button>
+        <button class="act back" id="trainQuit">↩ Volver</button>
+      </div>
+
+      <div class="panel hidden" id="p-tricks">
+        <div class="gtext" id="tricksText"></div>
+        <div id="trickList"></div>
+        <button class="act back" data-back>↩ Volver</button>
       </div>
 
       <div class="panel hidden" id="p-away">
@@ -116,7 +119,8 @@
   <!-- Pantalla inicial -->
   <div class="overlay" id="startScreen">
     <div class="card">
-      <h1>🐾 Huellitas</h1>
+      <h1>🐾 Pupkin</h1>
+      <p class="tagline">Tu perrito virtual</p>
       <div id="startIntro">
         <p>En la protectora hay un cachorro esperando un hogar. No sabrás de qué raza es hasta que lo conozcas…</p>
         <button id="btnMeet" class="primary">Conocer a mi cachorro</button>
@@ -198,8 +202,18 @@
       <h2>Menú</h2>
       <div id="menuInfo"></div>
       <button id="btnHelp">Cómo jugar</button>
+      <button id="btnLang">🌐 Idioma · Language</button>
       <button id="btnReset" class="danger">Reiniciar partida</button>
       <button id="btnCloseMenu" class="primary">Cerrar</button>
+    </div>
+  </div>
+
+  <!-- Idioma -->
+  <div class="overlay hidden" id="langPick">
+    <div class="card">
+      <h2>🌐 Idioma · Language</h2>
+      <div id="langSel"></div>
+      <button id="btnCloseLang" class="primary">Cerrar</button>
     </div>
   </div>
 
@@ -207,28 +221,31 @@
     <div class="card help">
       <h2>Cómo jugar</h2>
       <ul>
-        <li>El perro que te toca es <b>aleatorio</b>: solo eliges su nombre.</li>
-        <li><b>Afinidad 💞</b>: al principio no te conoce. Sube dándole de comer, jugando, paseando, bañándolo y acariciándolo. Por debajo de 40 <b>no siempre te obedece</b> (bañarse, dormir, pasear, entrenar).</li>
-        <li>Si no le das de comer, no juegas con él o no le visitas, la afinidad baja. Si llega a 0, <b>se irá</b>, y entre 12 y 24 horas después llegará otro perro de otra raza.</li>
-        <li><b>Jugar</b>: tres minijuegos. En <i>¡Al vuelo!</i> arrastras el dedo para atrapar pelotas y huesos (¡el chocolate es malo para los perros!). En <i>Agility</i> tocas para saltar. En <i>¿Dónde está el hueso?</i> sigues la maceta; tu perro puede olfatearlo… si te hace caso.</li>
-        <li><b>Monedas 🪙</b>: se ganan en los minijuegos, entrenando, caminando (1 por cada 100 pasos), subiendo de nivel y con la visita diaria.</li>
-        <li><b>Tienda</b>: comida mejor (más afinidad), collares, abrigos, gorros, juguetes y cosas para su casa.</li>
-        <li>La <b>hora y el clima</b> son los reales de <b>Madrid</b>. Con frío necesita abrigo; con lluvia, chubasquero. El jardín cambia con las estaciones.</li>
-        <li><b>Pasear</b>: camina con el móvil y tu perro andará contigo. Meta: 3000 pasos al día.</li>
-        <li><b>Limpiar</b>: puedes <b>bañarlo</b> (sube la higiene) o <b>recoger sus cacas</b> del jardín (si se acumulan se pone malo).</li>
-        <li><b>Dormir</b>: al llegar la noche (22:00–7:00, hora de Madrid) o si se queda sin energía, se va a su cojín a dormir. Si lo despiertas de noche, al rato vuelve a la cama. Toca a tu perro para acariciarlo.</li>
-        <li><b>Amigos 🐾</b>: crea una quedada y pásale el código a un amigo (cada uno en su móvil, con internet). Su perro aparecerá en tu jardín: podéis acariciaros los perros y <b>jugar juntos</b> a por la pelota.</li>
-        <li><b>Cachorros 💕</b>: si los dos perros son <b>adultos</b>, uno <b>macho</b> y otro <b>hembra</b>, sanos, despiertos y con afinidad 40 o más, pueden tener cachorros (una vez al día). Cada jugador se lleva uno a su <b>familia</b>; desde el menú ⚙️ puedes elegir a quién cuidar.</li>
-        <li>Fases de vida: <b>cachorro → joven</b> (nivel 5) <b>→ adulto</b> (nivel 12) <b>→ abuelito</b> (nivel 25).</li>
+        <li data-i18n-html>El perro que te toca es <b>aleatorio</b>: solo eliges su nombre.</li>
+        <li data-i18n-html><b>Afinidad 💞</b>: al principio no te conoce. Sube dándole de comer, jugando, paseando, bañándolo y acariciándolo. Por debajo de 40 <b>no siempre te obedece</b> (bañarse, dormir, pasear, entrenar).</li>
+        <li data-i18n-html>Si no le das de comer, no juegas con él o no le visitas, la afinidad baja. Si llega a 0, <b>se irá</b>, y entre 12 y 24 horas después llegará otro perro de otra raza.</li>
+        <li data-i18n-html><b>Jugar</b>: siete minijuegos. Tres están abiertos desde el principio; el resto se <b>desbloquean</b> con el nivel de tu perro, con monedas o aprendiendo trucos.</li>
+        <li data-i18n-html><b>Entrenar</b>: enseña <b>trucos</b> a tu perro (sentarse, dar la pata, hacerse el muerto, voltereta hacia atrás…). Cada truco se desbloquea en un nivel. Pulsa cuando la marca esté en el centro; con más afinidad y con chuches aprende antes. Cuando lo sepa, pídeselo cuando quieras.</li>
+        <li data-i18n-html><b>Monedas 🪙</b>: se ganan en los minijuegos, entrenando, caminando (1 por cada 100 pasos), subiendo de nivel y con la visita diaria.</li>
+        <li data-i18n-html><b>Tienda</b>: comida, collares, pajaritas, abrigos, capas, sombreros, juguetes y decoración para el jardín. Algunas cosas tienen efectos especiales.</li>
+        <li data-i18n-html>La <b>hora y el clima</b> son los reales de <b>Madrid</b>. Con frío necesita abrigo; con lluvia, chubasquero. El jardín cambia con las estaciones.</li>
+        <li data-i18n-html><b>Pasear</b>: camina con el móvil y tu perro andará contigo. Meta: 3000 pasos al día.</li>
+        <li data-i18n-html><b>Limpiar</b>: puedes <b>bañarlo</b> (sube la higiene) o <b>recoger sus cacas</b> del jardín (si se acumulan se pone malo).</li>
+        <li data-i18n-html><b>Dormir</b>: al llegar la noche (22:00–7:00, hora de Madrid) o si se queda sin energía, se va a su cojín a dormir. Si lo despiertas de noche, al rato vuelve a la cama. Toca a tu perro para acariciarlo.</li>
+        <li data-i18n-html><b>Amigos 🐾</b>: crea una quedada y pásale el código a un amigo (cada uno en su móvil, con internet). Su perro aparecerá en tu jardín: podéis acariciaros los perros y <b>jugar juntos</b> a por la pelota.</li>
+        <li data-i18n-html><b>Cachorros 💕</b>: si los dos perros son <b>adultos</b>, uno <b>macho</b> y otro <b>hembra</b>, sanos, despiertos y con afinidad 40 o más, pueden tener cachorros (una vez al día). Cada jugador se lleva uno a su <b>familia</b>; desde el menú ⚙️ puedes elegir a quién cuidar.</li>
+        <li data-i18n-html>Fases de vida: <b>cachorro → joven</b> (nivel 5) <b>→ adulto</b> (nivel 12) <b>→ abuelito</b> (nivel 25).</li>
       </ul>
       <button id="btnCloseHelp" class="primary">Entendido</button>
     </div>
   </div>
 
+  <script src="i18n.js"></script>
   <script src="dogs.js"></script>
   <script src="scene.js"></script>
   <script src="shop.js"></script>
   <script src="minigames.js"></script>
+  <script src="tricks.js"></script>
   <script src="game.js"></script>
   <script src="social.js"></script>
 </body>

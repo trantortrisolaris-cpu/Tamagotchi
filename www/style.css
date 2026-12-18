@@ -1,4 +1,4 @@
-/* Huellitas — estilo «oscuro adorable»: tinta gruesa, hueso, carmesí y noche violeta */
+/* Pupkin — estilo «oscuro adorable»: tinta gruesa, hueso, carmesí y noche violeta */
 :root {
   --ink: #160e14;
   --ink-2: #0b070a;
@@ -263,3 +263,40 @@ header { display: flex; justify-content: space-between; align-items: center; }
 .name-lbl { display: flex; flex-direction: column; gap: 4px; font-weight: 800; font-size: .85rem; text-align: left; }
 .name-lbl input { padding: 10px; border-radius: 10px; border: 3px solid var(--ink); background: #fffaf0; font-size: 1rem; font-family: var(--font); color: var(--ink); }
 #menuInfo { font-size: .9rem; line-height: 1.5; }
+
+/* --- trucos y juegos desbloqueables --- */
+#p-tricks, #p-train { grid-template-columns: 1fr; }
+#trickList { display: flex; flex-direction: column; gap: 6px; max-height: 32vh; overflow-y: auto; padding: 2px; }
+.trick {
+  display: flex; align-items: center; gap: 8px; background: var(--bone); color: var(--ink);
+  border: 3px solid var(--ink); border-radius: 12px; padding: 5px 8px; box-shadow: 0 3px 0 var(--ink-2);
+}
+.trick .ic { font-size: 1.5rem; width: 32px; text-align: center; }
+.trick .txt { flex: 1; display: flex; flex-direction: column; min-width: 0; gap: 3px; }
+.trick .txt b { font-size: .9rem; }
+.trick .txt small { font-size: .72rem; opacity: .8; }
+.trick button {
+  border: 3px solid var(--ink); border-radius: 10px; padding: 7px 10px; font-weight: 800; font-size: .8rem;
+  background: var(--red); color: var(--bone); box-shadow: 0 3px 0 var(--ink-2); white-space: nowrap;
+}
+.trick button[data-train] { background: var(--night-2); }
+.trick.locked { opacity: .55; }
+.trick .lock { font-size: .78rem; font-weight: 800; white-space: nowrap; }
+.bar.mini { display: block; height: 9px; flex: none; width: 100%; }
+.bar.mini > span { display: block; height: 100%; background: var(--gold); }
+#p-games { grid-template-columns: 1fr 1fr; }
+#p-games .act.game { flex-direction: row; gap: 7px; padding: 7px 8px; text-align: left; justify-content: flex-start; flex-wrap: wrap; }
+#p-games .act.game span { font-size: 1.3rem; }
+#p-games .act.game b { font-size: .8rem; flex: 1; }
+#p-games .act.game small { margin: 0; width: 100%; text-align: left; font-size: .66rem; }
+#p-games .act.game.locked { opacity: .6; }
+#p-games .act.back { grid-column: 1 / -1; }
+#mgBtns { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+#mgBtns .act { flex-direction: row; gap: 6px; padding: 8px; font-size: .8rem; }
+#mgBtns .act span { font-size: 1.3rem; }
+#mgBtns.dis { opacity: .5; pointer-events: none; }
+#langSel { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+#langSel button { padding: 8px; font-size: .9rem; }
+#langSel button.sel { background: var(--red); }
+.card .tagline { margin: -4px 0 6px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; font-size: .8rem; color: var(--night-2); opacity: .75; }
+#langPick .card { gap: 10px; }

@@ -1,6 +1,6 @@
 'use strict';
 /* =========================================================
-   Huellitas — catálogo de la tienda
+   Pupkin — catálogo de la tienda
    ========================================================= */
 
 const SHOP = {
@@ -13,6 +13,20 @@ const SHOP = {
       fx: { hunger: 45, happy: 18, aff: 5, health: 5, xp: 8 } },
     { id: 'pastel', icon: '🎂', name: 'Pastel para perros', price: 12, desc: 'Para ocasiones especiales. No abuses.',
       fx: { hunger: 35, happy: 22, aff: 2, health: -8, hygiene: -5, fitness: -4, xp: 3 } },
+    { id: 'zanahoria', icon: '🥕', name: 'Zanahoria', price: 3, draw: 'carrot', desc: 'Snack sano y crujiente. +Salud, +Forma.',
+      fx: { hunger: 8, happy: 4, aff: 0.5, health: 2, fitness: 1, xp: 1 } },
+    { id: 'chuches', icon: '🍬', name: 'Chuches de adiestramiento', price: 8, draw: 'treat', desc: 'Si te quedan, el siguiente entrenamiento de trucos cuenta un 60 % más.',
+      fx: { hunger: 3, happy: 6, aff: 0.5, xp: 1 } },
+    { id: 'yogur', icon: '🥛', name: 'Yogur para perros', price: 7, desc: 'Bueno para la tripa: +Salud.',
+      fx: { hunger: 12, happy: 8, aff: 1, health: 6, xp: 2 } },
+    { id: 'hueso_jamon', icon: '🍖', name: 'Hueso de jamón', price: 14, draw: 'bone', desc: 'Para roer un buen rato. ¡Le encanta!',
+      fx: { hunger: 15, happy: 20, aff: 3, xp: 4 } },
+    { id: 'salmon', icon: '🐟', name: 'Salmón', price: 16, draw: 'fish', desc: 'Pelo brillante y mucha energía.',
+      fx: { hunger: 32, happy: 12, aff: 3, health: 6, energy: 8, xp: 6 } },
+    { id: 'caldo', icon: '🍵', name: 'Caldo reconstituyente', price: 15, desc: 'Recupera energía y salud.',
+      fx: { hunger: 18, happy: 6, aff: 1.5, health: 8, energy: 25, xp: 3 } },
+    { id: 'helado', icon: '🍦', name: 'Helado para perros', price: 9, draw: 'ice', desc: 'Sin azúcar. Ideal en verano.',
+      fx: { hunger: 10, happy: 18, aff: 2, xp: 2 } },
   ],
   wear: [
     { id: 'collar_rojo', slot: 'collar', icon: '🔴', name: 'Collar rojo', price: 25, gear: { kind: 'plain', color: '#e63946' } },
@@ -20,15 +34,38 @@ const SHOP = {
     { id: 'collar_chapa', slot: 'collar', icon: '💚', name: 'Collar con chapa', price: 50, gear: { kind: 'tag', color: '#2a9d8f' } },
     { id: 'collar_cuero', slot: 'collar', icon: '🟤', name: 'Collar de cuero con tachuelas', price: 60, gear: { kind: 'studs', color: '#6b3f22' } },
     { id: 'collar_oro', slot: 'collar', icon: '🔔', name: 'Collar dorado con cascabel', price: 120, gear: { kind: 'bell', color: '#c9a227' } },
+    { id: 'collar_morado', slot: 'collar', icon: '🟣', name: 'Collar morado', price: 25, gear: { kind: 'plain', color: '#6b3a8e' } },
+    { id: 'collar_negro', slot: 'collar', icon: '⚫', name: 'Collar negro con pinchos', price: 65, gear: { kind: 'studs', color: '#1d161c' } },
+    { id: 'pajarita', slot: 'collar', icon: '🎀', name: 'Pajarita', price: 45, gear: { kind: 'bowtie', color: '#c0283e' } },
+    { id: 'pajarita_azul', slot: 'collar', icon: '🦋', name: 'Pajarita azul', price: 45, gear: { kind: 'bowtie', color: '#2f5d8a' } },
+    { id: 'collar_flores', slot: 'collar', icon: '🌼', name: 'Collar de flores', price: 55, gear: { kind: 'flowers', color: '#4f7d3a' } },
+    { id: 'collar_hueso', slot: 'collar', icon: '🦴', name: 'Collar con chapa de hueso', price: 70, gear: { kind: 'tag', color: '#3a2a40' } },
     { id: 'abrigo', slot: 'coat', icon: '🧥', name: 'Abrigo de cuadros', price: 90, warm: true, desc: 'Abriga cuando hace frío en Madrid.', gear: { kind: 'plaid', color: '#b02a2a' } },
     { id: 'plumas', slot: 'coat', icon: '🥶', name: 'Plumífero', price: 130, warm: true, rain: true, desc: 'Abriga y protege de la lluvia.', gear: { kind: 'puffer', color: '#3a6fb0' } },
     { id: 'chubasquero', slot: 'coat', icon: '🌂', name: 'Chubasquero', price: 70, rain: true, desc: 'No se pone perdido de barro cuando llueve.', gear: { kind: 'rain', color: '#f4c430' } },
     { id: 'jersey', slot: 'coat', icon: '🎄', name: 'Jersey navideño', price: 70, warm: true, desc: 'Calentito y muy festivo.', gear: { kind: 'xmas', color: '#2f7a3f' } },
+    { id: 'jersey_rayas', slot: 'coat', icon: '🦓', name: 'Jersey de rayas', price: 65, warm: true, desc: 'Abriga con mucho estilo.', gear: { kind: 'stripes', color: '#efe3cc', color2: '#2a1c2c' } },
+    { id: 'jersey_rojo', slot: 'coat', icon: '❤️', name: 'Jersey de rayas rojo', price: 65, warm: true, desc: 'Abriga y se ve de lejos.', gear: { kind: 'stripes', color: '#c0283e', color2: '#efe3cc' } },
+    { id: 'abrigo_verde', slot: 'coat', icon: '🌲', name: 'Abrigo de cuadros verde', price: 90, warm: true, desc: 'Abriga cuando hace frío.', gear: { kind: 'plaid', color: '#2f5d3a' } },
+    { id: 'chubasquero_rosa', slot: 'coat', icon: '☂️', name: 'Chubasquero rosa', price: 70, rain: true, desc: 'Para los días de lluvia.', gear: { kind: 'rain', color: '#e889a8' } },
+    { id: 'capa_roja', slot: 'coat', icon: '🦸', name: 'Capa de superhéroe', price: 85, desc: '¡Superperro! (No abriga.)', gear: { kind: 'cape', color: '#c0283e', color2: '#7c1527' } },
+    { id: 'capa_noche', slot: 'coat', icon: '🌙', name: 'Capa de la noche', price: 110, warm: true, desc: 'Misteriosa, con estrellas. Abriga.', gear: { kind: 'cape', color: '#2c2244', color2: '#160e24', stars: true } },
     { id: 'gorro_navidad', slot: 'head', icon: '🎅', name: 'Gorro de Papá Noel', price: 45, gear: { kind: 'santa' } },
     { id: 'gorro_lana', slot: 'head', icon: '🧶', name: 'Gorro de lana', price: 40, gear: { kind: 'beanie', color: '#e07a2a' } },
     { id: 'bandana', slot: 'head', icon: '🧣', name: 'Pañuelo', price: 30, gear: { kind: 'bandana', color: '#d62828' } },
     { id: 'gafas', slot: 'head', icon: '🕶️', name: 'Gafas de sol', price: 50, gear: { kind: 'sunglasses' } },
     { id: 'flor', slot: 'head', icon: '🌸', name: 'Flor para la oreja', price: 20, gear: { kind: 'flower', color: '#ff7aa2' } },
+    { id: 'flor_azul', slot: 'head', icon: '💠', name: 'Flor azul', price: 20, gear: { kind: 'flower', color: '#5b8fd8' } },
+    { id: 'gorro_lana_azul', slot: 'head', icon: '🧢', name: 'Gorro de lana azul', price: 40, gear: { kind: 'beanie', color: '#3d5f8a' } },
+    { id: 'bandana_negra', slot: 'head', icon: '🏴', name: 'Pañuelo negro', price: 30, gear: { kind: 'bandana', color: '#241a22' } },
+    { id: 'lazo', slot: 'head', icon: '🎀', name: 'Lazo grande', price: 25, gear: { kind: 'bow', color: '#e0446a' } },
+    { id: 'gorro_fiesta', slot: 'head', icon: '🥳', name: 'Gorro de fiesta', price: 35, gear: { kind: 'party', color: '#5b8fd8', color2: '#f2c14e' } },
+    { id: 'chistera', slot: 'head', icon: '🎩', name: 'Chistera', price: 80, gear: { kind: 'tophat', color: '#1d161c', color2: '#c0283e' } },
+    { id: 'sombrero_bruja', slot: 'head', icon: '🧙', name: 'Sombrero de brujo', price: 90, gear: { kind: 'witch', color: '#2c2244', color2: '#7b3fa0' } },
+    { id: 'cuernos', slot: 'head', icon: '😈', name: 'Cuernecitos', price: 60, gear: { kind: 'horns', color: '#c0283e' } },
+    { id: 'aureola', slot: 'head', icon: '😇', name: 'Aureola', price: 100, gear: { kind: 'halo', color: '#f2c14e' } },
+    { id: 'corona', slot: 'head', icon: '👑', name: 'Corona', price: 250, gear: { kind: 'crown', color: '#e3b450' } },
+    { id: 'gafas_corazon', slot: 'head', icon: '😍', name: 'Gafas de corazón', price: 55, gear: { kind: 'heartglasses', color: '#e0446a' } },
   ],
   toys: [
     { id: 'pelota', icon: '🎾', name: 'Pelota de tenis', price: 0, desc: 'Su primer juguete.' },
@@ -36,15 +73,29 @@ const SHOP = {
     { id: 'cuerda', icon: '🪢', name: 'Cuerda para morder', price: 40, desc: 'Se entretiene solo: se aburre menos.' },
     { id: 'patito', icon: '🦆', name: 'Patito que pita', price: 55, desc: 'Su favorito. Se aburre menos.' },
     { id: 'hueso_goma', icon: '🦴', name: 'Hueso de goma', price: 35, desc: 'Para mordisquear. Se aburre menos.' },
+    { id: 'palo', icon: '🪵', name: 'Palo del parque', price: 10, desc: 'El juguete más clásico. Se aburre menos.' },
+    { id: 'calcetin', icon: '🧦', name: 'Calcetín viejo', price: 15, desc: 'Huele a ti. Le da seguridad: +afinidad al comprarlo.' },
+    { id: 'pelota_pinchos', icon: '🟢', name: 'Pelota de pinchos', price: 30, desc: 'Rebota de forma loca. Se aburre menos.' },
+    { id: 'kong', icon: '🧸', name: 'Juguete rellenable', price: 45, desc: 'Lo rellenas de premios: el hambre baja un poco más lento.' },
+    { id: 'peluche', icon: '🐑', name: 'Ovejita de peluche', price: 70, desc: 'Duerme abrazado a ella: descansa mejor.' },
   ],
   home: [
     { id: 'cama', icon: '🛏️', name: 'Cama mullida', price: 120, desc: 'Recupera energía un 35 % más rápido al dormir.' },
     { id: 'comedero', icon: '🍽️', name: 'Comedero automático', price: 150, desc: 'Le da de comer un poco cuando no estás: el hambre baja más lento.' },
     { id: 'caseta', icon: '🏠', name: 'Caseta de lujo', price: 200, desc: 'Más bonita y limpia: se ensucia menos.' },
     { id: 'piscina', icon: '🏊', name: 'Piscina hinchable', price: 90, desc: 'Para los veranos de Madrid: el calor no le afecta.' },
+    { id: 'banderines', icon: '🎏', name: 'Banderines', price: 35, decor: true, desc: 'Decoración: un jardín bonito lo alegra.' },
+    { id: 'farolillos', icon: '🏮', name: 'Farolillos', price: 60, decor: true, desc: 'Brillan de noche. Decoración.' },
+    { id: 'gnomo', icon: '🧌', name: 'Gnomo de jardín', price: 40, decor: true, desc: 'Vigila el jardín. Decoración.' },
+    { id: 'calabazas', icon: '🎃', name: 'Calabazas con velas', price: 50, decor: true, desc: 'Muy misteriosas. Decoración.' },
+    { id: 'fuente', icon: '⛲', name: 'Fuente de piedra', price: 110, decor: true, desc: 'Agua fresca: con calor se cansa menos.' },
+    { id: 'huerto', icon: '🥬', name: 'Huerto', price: 140, decor: true, desc: 'Cada día te regala una zanahoria.' },
+    { id: 'altar', icon: '🕯️', name: 'Círculo de velas', price: 75, decor: true, desc: 'Más velas en el jardín. Decoración.' },
   ],
 };
 const SHOP_TABS = [['food', 'Comida'], ['wear', 'Ropa'], ['toys', 'Juguetes'], ['home', 'Hogar']];
+for (const tab in SHOP) for (const it of SHOP[tab]) { it.name = tx(it.name); if (it.desc) it.desc = tx(it.desc); }
 const ITEM = {};
 for (const [tab] of SHOP_TABS) for (const it of SHOP[tab]) ITEM[it.id] = Object.assign({ tab }, it);
 const TOY_IDS = SHOP.toys.map(t => t.id);
+const DECOR_IDS = SHOP.home.filter(t => t.decor).map(t => t.id);

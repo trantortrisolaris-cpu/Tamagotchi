@@ -1,12 +1,16 @@
-# Huellitas 🐾
+# Pupkin 🐾
 
-Mascota virtual estilo *tamagotchi* de perros, con gráficos vectoriales y **25 razas** (más todos sus
+*Tu perrito virtual.* Mascota virtual estilo *tamagotchi* de perros, con gráficos vectoriales y **25 razas** (más todos sus
 **mestizos**). Estilo visual «oscuro adorable» inspirado en *Cult of the Lamb*: tinta negra gruesa, colores
 planos, ojos grandes y brillantes, paleta de hueso, carmesí y noches violetas, velas y setas en el jardín.
 
 Labrador, Golden Retriever, Pastor Alemán, Bulldog Francés, Bulldog Inglés, Beagle, Caniche,
 Chihuahua, Teckel, Husky Siberiano, Corgi, Carlino, Dálmata, Border Collie, Shiba Inu, Pomerania,
 Yorkshire, Schnauzer, Bóxer, Rottweiler, Dóberman, Cocker Spaniel, Galgo, San Bernardo y Shih Tzu.
+
+## Idiomas 🌐
+Español, English, Français, Italiano, Português y Deutsch. Al abrirla por primera vez usa el idioma
+del móvil (si no está disponible, inglés); se cambia en **⚙️ → Idioma · Language**.
 
 ## Adopción
 La raza y el sexo (♂/♀) del cachorro son **aleatorios**: primero ves qué perro te ha tocado y después le pones nombre.
@@ -60,21 +64,52 @@ cuenta ni servidor propio. Solo se envían el nombre, la raza, el sexo, la fase 
 de la quedada como canal; cualquiera que conozca el código podría verlo.
 
 ## Minijuegos
-- **¡Al vuelo!**: arrastra el dedo para mover al perro y atrapar pelotas, huesos y frisbis. El chocolate
-  quita una vida (es tóxico para los perros). Combos de hasta x4.
-- **Agility**: toca para saltar vallas, conos, troncos y charcos mientras corre por el parque. Más afinidad = más vidas.
-- **¿Dónde está el hueso?**: sigue la maceta que esconde el hueso mientras se barajan. El botón *¡Busca!*
-  hace que tu perro lo olfatee… acierta más cuanto más te quiere.
-- **Entrenar**: pulsa en el momento justo; con más afinidad la marca va más lenta.
+Tres están abiertos desde el principio; el resto se desbloquean con el **nivel** del perro, con **monedas** o
+aprendiendo **trucos**:
+
+| Juego | Cómo se desbloquea |
+|---|---|
+| **¡Al vuelo!**: arrastra el dedo para atrapar pelotas, huesos y frisbis; el chocolate quita una vida. Combos de hasta x4. | libre |
+| **Agility**: toca para saltar vallas, conos, troncos y charcos. Más afinidad = más vidas. | libre |
+| **¿Dónde está el hueso?**: sigue la maceta; *¡Busca!* hace que tu perro lo olfatee (acierta más cuanto más te quiere). | libre |
+| **Excava el tesoro**: elige montículos; el olfato del perro da pistas (cofres, monedas, huesos… o un zapato viejo). | nivel 4 |
+| **Pompas**: toca las pompas para que el perro salte a explotarlas; las doradas valen más y las moradas restan. | 80 🪙 |
+| **Copia los trucos**: el perro hace una secuencia de trucos y tienes que repetirla. | 3 trucos aprendidos |
+| **Baile perruno**: juego de ritmo de 3 columnas; el perro baila al compás. | nivel 8 + 150 🪙 |
+
+## Trucos 🐕
+**Entrenar** abre la lista de trucos. Cada uno se desbloquea en un nivel y se aprende entrenando (pulsa cuando la
+marca esté en el centro; con más afinidad va más lenta y con **chuches de adiestramiento** progresa un 60 % más).
+Una vez aprendido se le puede pedir cuando quieras (con una pequeña recompensa cada media hora).
+
+| Truco | Nivel |
+|---|---|
+| Sentarse | 1 |
+| Hablar | 2 |
+| Dar la pata | 3 |
+| Tumbarse | 5 |
+| Dar una vuelta | 7 |
+| Hacerse el muerto | 10 |
+| Saltar por el aro | 13 |
+| Bailar | 16 |
+| Voltereta hacia atrás (backflip) | 20 |
+
+Los abuelitos ya no hacen acrobacias (aro y voltereta).
 
 ## Tienda 🪙
 Las monedas se ganan en los minijuegos, entrenando, caminando (1 por cada 100 pasos), con el objetivo
 diario de pasos, al subir de nivel y con la visita diaria (con racha).
 
-- **Comida**: galletas, pienso premium, comida casera y pastel (más afinidad cuanto mejor).
-- **Ropa**: collares, abrigo, plumífero, chubasquero, jersey navideño, gorros, pañuelo, gafas de sol.
-- **Juguetes**: frisbi (vale doble en *¡Al vuelo!*), cuerda, patito, hueso de goma (se aburre menos).
-- **Hogar**: cama mullida, comedero automático, caseta de lujo y piscina hinchable.
+- **Comida**: galletas, pienso premium, comida casera, pastel, zanahoria, chuches de adiestramiento, yogur,
+  hueso de jamón, salmón (energía), caldo reconstituyente y helado.
+- **Ropa**: collares (de colores, con chapa, tachuelas, pinchos, cascabel, flores), pajaritas, abrigos de cuadros,
+  plumífero, chubasqueros, jerséis (navideño y de rayas), capas (de superhéroe y de la noche), gorros, pañuelos,
+  gafas de sol y de corazón, flores, lazo, gorro de fiesta, chistera, sombrero de brujo, cuernecitos, aureola y corona.
+- **Juguetes**: pelota, frisbi (vale doble en *¡Al vuelo!*), cuerda, patito, hueso de goma, palo, calcetín viejo
+  (+afinidad), pelota de pinchos, juguete rellenable (el hambre baja más lento) y ovejita de peluche (duerme mejor).
+- **Hogar**: cama mullida, comedero automático, caseta de lujo, piscina hinchable y decoración que se ve en el
+  jardín y lo alegra: banderines, farolillos (brillan de noche), gnomo, calabazas con velas, fuente de piedra (menos
+  cansancio con calor), huerto (una zanahoria al día) y círculo de velas.
 
 ## Hora y clima reales de Madrid
 La hora del juego es la de Madrid (`Europe/Madrid`): el sol, la luna, el amanecer y el atardecer siguen
@@ -98,7 +133,7 @@ acelerómetro y solo cuenta con la app abierta.
 
 ## Descargar el APK
 Cada push a `main` compila el APK con GitHub Actions y lo publica en la release **`latest`**
-(pestaña *Releases*). Descarga `Huellitas.apk` desde el móvil e instálalo.
+(pestaña *Releases*). Descarga `Pupkin.apk` desde el móvil e instálalo.
 
 Para una versión con número: `git tag v1.0.0 && git push origin v1.0.0`.
 
@@ -112,7 +147,9 @@ HTML/CSS/JS puro en `www/`, sin dependencias: abre `www/index.html` o ejecuta `n
 www/dogs.js        catálogo de razas, dibujo vectorial de perros y accesorios
 www/scene.js       escenario: hora y clima de Madrid, estaciones, casa, árbol, caseta, efectos
 www/shop.js        catálogo de la tienda
-www/minigames.js   minijuegos (¡Al vuelo!, Agility, ¿Dónde está el hueso?)
+www/i18n.js        idiomas: tx(), diccionario (es → en/fr/it/pt/de) y menú de idioma
+www/minigames.js   minijuegos y desbloqueos
+www/tricks.js      trucos: entrenamiento, desbloqueo por nivel y animaciones
 www/game.js        lógica, afinidad, simulación, sueño, limpieza, podómetro, tienda e interfaz
 www/social.js      multijugador: cliente MQTT, quedadas, ¡A por la pelota!, cachorros y familia
 ```
@@ -124,3 +161,7 @@ Los mestizos tienen id `mix~FORMA~COLOR` (`ensureBreed` en `www/dogs.js` los con
 Para añadir una raza, crea una entrada en `BREEDS` (`www/dogs.js`) combinando orejas
 (`erect`, `bat`, `fold`, `rose`, `floppy`, `long`, `fluffy`, `curly`), hocico (`normal`, `long`,
 `short`, `flat`), cola, complexión y marcas.
+
+Para traducir un texto nuevo: escríbelo en español dentro de `tx('…', { param })` y añade su fila en
+`I18N_ROWS` (`www/i18n.js`). Si falta la traducción se muestra en español. Las claves de `localStorage`
+siguen empezando por `huellitas-` para conservar las partidas guardadas.

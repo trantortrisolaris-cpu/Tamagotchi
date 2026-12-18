@@ -1,6 +1,6 @@
 'use strict';
 /* =========================================================
-   Huellitas — escenario: hora y clima reales de Madrid,
+   Pupkin — escenario: hora y clima reales de Madrid,
    estaciones del año y decorado ilustrado
    ========================================================= */
 
@@ -55,6 +55,7 @@ const WX_LABEL = {
   clear: ['☀️', 'Despejado'], partly: ['⛅', 'Algunas nubes'], cloudy: ['☁️', 'Nublado'], fog: ['🌫️', 'Niebla'],
   drizzle: ['🌦️', 'Llovizna'], rain: ['🌧️', 'Lluvia'], snow: ['🌨️', 'Nieve'], storm: ['⛈️', 'Tormenta'],
 };
+for (const k in WX_LABEL) WX_LABEL[k][1] = tx(WX_LABEL[k][1]);
 function wxKind(code) {
   if (code <= 1) return 'clear';
   if (code === 2) return 'partly';

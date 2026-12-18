@@ -1,6 +1,6 @@
 'use strict';
 /* =========================================================
-   Huellitas — catálogo de razas y dibujo vectorial de perros
+   Pupkin — catálogo de razas y dibujo vectorial de perros
    ========================================================= */
 
 const BREEDS = {
@@ -31,12 +31,13 @@ const BREEDS = {
   shihtzu:    { label: 'Shih Tzu', base: '#ffffff', dark: '#e9dccb', light: '#ffffff', line: '#8a7458', earColor: '#d4a46a', ears: 'fluffy', earSize: 1.1, muzzle: 'flat', marks: ['topknot', 'beard', 'shihface'], patch: '#d4a46a', bow: '#e63946', tail: 'curl', tailFluffy: true, tailColor: '#d4a46a', size: 0.86, collar: '#e63946' },
 };
 
-const STAGE_WORDS = ['cachorro', 'cachorro', 'joven', 'adulto', 'abuelito'];
+for (const k in BREEDS) BREEDS[k].label = tx(BREEDS[k].label);
+const STAGE_WORDS = ['cachorro', 'cachorro', 'joven', 'adulto', 'abuelito'].map(w => tx(w));
 function breedStageName(id, stage) {
   const P = ensureBreed(id);
-  if (P.mix) return stage <= 1 ? `Cachorro mestizo${stage === 0 ? ' (dormido)' : ''}` : `Mestizo ${STAGE_WORDS[stage]}`;
-  if (stage <= 1) return `Cachorro de ${P.label}${stage === 0 ? ' (dormido)' : ''}`;
-  return `${P.label} ${STAGE_WORDS[stage]}`;
+  if (P.mix) return stage <= 1 ? tx('Cachorro mestizo') + (stage === 0 ? ' ' + tx('(dormido)') : '') : tx('Mestizo {stage}', { stage: STAGE_WORDS[stage] });
+  if (stage <= 1) return tx('Cachorro de {breed}', { breed: P.label }) + (stage === 0 ? ' ' + tx('(dormido)') : '');
+  return tx('{breed} {stage}', { breed: P.label, stage: STAGE_WORDS[stage] });
 }
 
 /* ---------- Mestizos (cachorros de dos razas) ----------
@@ -51,7 +52,7 @@ function ensureBreed(id) {
   const m = /^mix~(\w+)~(\w+)$/.exec(id || '');
   if (!m || !BREEDS[m[1]] || !BREEDS[m[2]]) return null;
   const A = BREEDS[m[1]], B = BREEDS[m[2]];
-  const P = { label: `Mestizo (${A.label} × ${B.label})`, mix: [m[1], m[2]], line: INK, smooth: A.smooth };
+  const P = { label: tx('Mestizo ({a} × {b})', { a: A.label, b: B.label }), mix: [m[1], m[2]], line: INK, smooth: A.smooth };
   for (const k of SHAPE_KEYS) if (A[k] !== undefined) P[k] = A[k];
   for (const k of COLOR_KEYS) if (B[k] !== undefined) P[k] = B[k];
   P.marks = (B.marks || []).filter(x => !SHAPE_MARKS.includes(x)).concat((A.marks || []).filter(x => SHAPE_MARKS.includes(x)));
@@ -485,14 +486,22 @@ function drawDog(id, stage, x, baseY, o) {
   else if (o.mood === 'happy') bob = -Math.abs(Math.sin(t * 7)) * R * 0.15;
   else bob = Math.sin(t * 2.4) * R * 0.025;
 
-  const lying = !!o.lying;
-  const bw = R * [0.8, 0.8, 0.9, 1.02, 1.02][stage] * kw * (lying ? 1.12 : 1), bh = R * [0.72, 0.72, 0.8, 0.92, 0.9][stage] * kh * (lying ? 0.62 : 1);
-  const leg = lying ? 0 : R * 0.16 * kl;
+  const lying = !!o.lying, sit = lying ? 0 : (o.sit || 0);
+  const bw = R * [0.8, 0.8, 0.9, 1.02, 1.02][stage] * kw * (lying ? 1.12 : 1 + 0.1 * sit), bh = R * [0.72, 0.72, 0.8, 0.92, 0.9][stage] * kh * (lying ? 0.62 : 1 - 0.14 * sit);
+  const leg = lying ? 0 : R * 0.16 * kl * (1 - 0.9 * sit);
   const bodyCy = baseY - leg - bh * 0.85 + bob * 0.4;
   const hx = x + f * R * 0.08, hy = lying ? baseY - R * 0.78 + bob : bodyCy - bh * 0.62 - R * 0.62 + bob + (stage === 4 ? R * 0.06 : 0);
   const paws = P.paws || P.base;
 
-  E(x, baseY, bw * 1.25, R * 0.13, 'rgba(40,20,10,0.16)');
+  if (!o.noShadow) E(x, baseY, bw * 1.25, R * 0.13, 'rgba(40,20,10,0.16)');
+  const cape = o.gear && o.gear.coat && o.gear.coat.kind === 'cape' ? o.gear.coat : null;
+  if (cape) { // capa por detrás del cuerpo, ondeando
+    const wv = Math.sin(t * (o.moving ? 9 : 2.5)) * R * 0.12, ty = bodyCy - bh * 0.9;
+    shape([[x - bw * 0.6, ty], [x + bw * 0.6, ty], [x + bw * 1.25 + wv, baseY - R * 0.15, 0.5], [x + bw * 0.4 + wv * 0.5, baseY - R * 0.02], [x - bw * 0.4 - wv * 0.5, baseY - R * 0.02], [x - bw * 1.25 - wv, baseY - R * 0.15, 0.5]], cape.color, R, R * 0.06, () => {
+      E(x, baseY, bw * 0.9, R * 0.35, cape.color2);
+      if (cape.stars) for (const [a, b] of [[-0.8, 0.5], [0.7, 0.35], [-0.3, 0.75], [0.9, 0.8], [0.15, 0.55]]) path(() => starPath6(x + a * bw, bodyCy + b * bh, R * 0.06), null, '#f2c14e', R * 0.025);
+    }, 0.6);
+  }
   drawTail(P, x, baseY, bw, bh, bodyCy, R, side, o.mood, t);
 
   // patas traseras (asoman bajo los cuartos traseros)
@@ -518,12 +527,12 @@ function drawDog(id, stage, x, baseY, o) {
   });
 
   const gear = o.gear || {};
-  if (gear.coat) drawCoat(gear.coat, x, bodyCy, bw, bh, bpts, R);
+  if (gear.coat && !cape) drawCoat(gear.coat, x, bodyCy, bw, bh, bpts, R);
 
   // patas delanteras (tumbado: solo asoman las manos)
   if (lying) for (const s of [-1, 1]) shape(blobPts(x + s * R * 0.42, baseY - R * 0.08, R * 0.2, R * 0.12, s + 1, 6), P.paws || (has(P, 'chest') ? '#ffffff' : P.base), R, R * 0.05, null, 0.4);
   const step = o.moving ? Math.sin(t * (stage === 4 ? 6 : 9)) * R * 0.06 : 0;
-  const lift = o.mood === 'happy' && !o.moving ? Math.max(0, Math.sin(t * 10)) * R * 0.12 : 0;
+  const lift = o.paw ? o.paw * R * 0.45 : o.mood === 'happy' && !o.moving ? Math.max(0, Math.sin(t * 10)) * R * 0.12 : 0;
   if (!lying) for (const s of [-1, 1]) {
     const lx = x + s * bw * 0.34 + f * R * 0.05;
     const bot = baseY - R * 0.01 - (s === 1 ? lift : 0) - (o.moving ? Math.max(0, s * step) : 0);
@@ -537,6 +546,7 @@ function drawDog(id, stage, x, baseY, o) {
   if (gear.head && gear.head.kind === 'bandana') drawBandana(gear.head, hx, cy, R);
   const collar = gear.collar || (stage >= 2 ? { color: P.collar, kind: 'plain' } : null);
   if (collar) drawCollar(collar, P, hx, cy, R, stage);
+  if (cape) { E(hx - R * 0.42, cy - R * 0.12, R * 0.1, R * 0.1, '#e3b450', 0, INK, R * 0.035); E(hx + R * 0.42, cy - R * 0.12, R * 0.1, R * 0.1, '#e3b450', 0, INK, R * 0.035); }
   if (gear.head && gear.head.kind !== 'bandana') drawHeadGear(gear.head, hx, hy, R, P, f * R * 0.14);
   if (stage === 4 && !lying) {
     const cx = x - side * bw * 1.15;
@@ -553,6 +563,18 @@ function drawCollar(c, P, hx, cy, R, stage) {
   path(arc, null, INK, R * 0.16);
   path(arc, null, c.color, R * 0.11);
   path(() => g.ellipse(hx, cy - R * 0.23, R * 0.6, R * 0.28, 0, 0.2 * Math.PI, 0.8 * Math.PI), null, 'rgba(255,255,255,0.35)', R * 0.025);
+  if (c.kind === 'bowtie') {
+    const by = cy - R * 0.02;
+    for (const s of [-1, 1]) shape([[hx, by], [hx + s * R * 0.3, by - R * 0.17], [hx + s * R * 0.34, by + R * 0.02, 0.5], [hx + s * R * 0.3, by + R * 0.19]], c.color, R, R * 0.04, () => line(hx + s * R * 0.08, by, hx + s * R * 0.26, by - R * 0.06, 'rgba(255,255,255,0.3)', R * 0.03), 0.5);
+    E(hx, by, R * 0.08, R * 0.1, shadeColor(c.color, 0.8), 0, INK, R * 0.035);
+    return;
+  }
+  if (c.kind === 'flowers') for (let i = 0; i < 5; i++) {
+    const a = (0.22 + i * 0.56 / 4) * Math.PI, fx = hx + Math.cos(a) * R * 0.6, fy = cy - R * 0.2 + Math.sin(a) * R * 0.28;
+    const col = ['#f2c14e', '#e0446a', '#efe3cc', '#5b8fd8', '#e0446a'][i];
+    for (let k = 0; k < 5; k++) E(fx + Math.cos(k * TAU / 5) * R * 0.06, fy + Math.sin(k * TAU / 5) * R * 0.06, R * 0.055, R * 0.055, col, 0, INK, R * 0.012);
+    E(fx, fy, R * 0.035, R * 0.035, '#f2c14e');
+  }
   if (c.kind === 'studs') for (let i = 0; i < 7; i++) {
     const a = (0.18 + i * 0.64 / 6) * Math.PI;
     E(hx + Math.cos(a) * R * 0.6, cy - R * 0.2 + Math.sin(a) * R * 0.28, R * 0.045, R * 0.045, '#e8ecf2', 0, INK, R * 0.015);
@@ -603,6 +625,9 @@ function drawCoat(c, x, bodyCy, bw, bh, bpts, R) {
     for (let i = -5; i <= 5; i++) path(() => starPath6(x + i * R * 0.3, by, R * 0.07), null, '#c0392b', R * 0.03);
     g.fillStyle = '#fdf6ea'; g.fillRect(x - bw * 1.5, hem - bh * 0.05, bw * 3, R * 0.5);
     for (let i = -6; i <= 6; i++) E(x + i * R * 0.22, hem + bh * 0.02, R * 0.05, R * 0.05, '#c0392b');
+  } else if (c.kind === 'stripes') {
+    g.fillStyle = c.color2;
+    for (let i = 0; i < 9; i++) g.fillRect(x - bw * 1.5, top + R * 0.12 + i * R * 0.24, bw * 3, R * 0.12);
   } else if (c.kind === 'puffer') {
     for (let i = 0; i < 6; i++) path(() => { const yy = top + bh * 0.35 + i * bh * 0.32; g.moveTo(x - bw * 1.5, yy); g.quadraticCurveTo(x, yy + bh * 0.12, x + bw * 1.5, yy); }, null, 'rgba(0,0,0,0.22)', R * 0.035);
     E(x - bw * 0.4, bodyCy - bh * 0.5, bw * 0.2, bh * 0.3, 'rgba(255,255,255,0.3)', 0.4);
@@ -642,6 +667,40 @@ function drawHeadGear(c, hx, hy, R, P, fo) {
     for (const s of [-1, 1]) path(() => { const ex = hx + fo + s * R * 0.36; g.moveTo(ex - R * 0.2, ey - R * 0.12); g.lineTo(ex + R * 0.2, ey - R * 0.12); g.quadraticCurveTo(ex + R * 0.22, ey + R * 0.2, ex, ey + R * 0.16); g.quadraticCurveTo(ex - R * 0.22, ey + R * 0.2, ex - R * 0.2, ey - R * 0.12); }, '#1d1a24', INK, R * 0.04);
     for (const s of [-1, 1]) line(hx + fo + s * R * 0.36 - R * 0.12, hy - R * 0.06, hx + fo + s * R * 0.36 - R * 0.02, hy - R * 0.06, 'rgba(255,255,255,0.6)', R * 0.035);
     line(hx + fo - R * 0.16, hy - R * 0.1, hx + fo + R * 0.16, hy - R * 0.1, INK, R * 0.05);
+  } else if (c.kind === 'heartglasses') {
+    for (const s of [-1, 1]) { const ex = hx + fo + s * R * 0.36; path(() => heartTag(ex, hy + R * 0.02, R * 0.17), c.color, INK, R * 0.045); line(ex - R * 0.1, hy - R * 0.06, ex - R * 0.03, hy - R * 0.08, 'rgba(255,255,255,0.7)', R * 0.035); }
+    line(hx + fo - R * 0.16, hy - R * 0.06, hx + fo + R * 0.16, hy - R * 0.06, INK, R * 0.05);
+  } else if (c.kind === 'bow') {
+    const bx = hx + hw * 0.5, by = hy - hh * 0.78;
+    for (const s of [-1, 1]) shape([[bx, by], [bx + s * R * 0.18, by - R * 0.22], [bx + s * R * 0.4, by - R * 0.16, 0.6], [bx + s * R * 0.38, by + R * 0.16, 0.6], [bx + s * R * 0.18, by + R * 0.18]], c.color, R, R * 0.045, null, 0.5);
+    E(bx, by, R * 0.09, R * 0.1, shadeColor(c.color, 0.8), 0, INK, R * 0.04);
+  } else if (c.kind === 'party') {
+    const by = hy - hh * 0.72, tip = [hx + R * 0.12, by - R * 1.0];
+    const cone = [[hx - R * 0.36, by + R * 0.02, 0.4], tip.concat([0]), [hx + R * 0.36, by + R * 0.02, 0.4], [hx, by + R * 0.1]];
+    shape(cone, c.color, R, R * 0.05, () => { g.fillStyle = c.color2; for (let i = 0; i < 4; i++) { g.beginPath(); g.ellipse(hx + R * 0.03 * i, by - R * 0.2 - i * R * 0.24, R * 0.5, R * 0.06, -0.12, 0, TAU); g.fill(); } }, 0.6);
+    shape(furrify(blobPts(tip[0], tip[1], R * 0.12, R * 0.12, 2, 6), R * 0.04, 1), '#efe3cc', R, R * 0.035, null, 0.4);
+  } else if (c.kind === 'tophat') {
+    const by = hy - hh * 0.74;
+    E(hx, by, R * 0.62, R * 0.14, c.color, 0, INK, R * 0.05);
+    shape([[hx - R * 0.34, by], [hx - R * 0.36, by - R * 0.7, 0.2], [hx + R * 0.36, by - R * 0.7, 0.2], [hx + R * 0.34, by]], c.color, R, R * 0.05, () => { g.fillStyle = c.color2; g.fillRect(hx - R, by - R * 0.24, 2 * R, R * 0.16); }, 0.8);
+    E(hx, by - R * 0.7, R * 0.36, R * 0.08, shadeColor(c.color, 1.6), 0, INK, R * 0.04);
+  } else if (c.kind === 'witch') {
+    const by = hy - hh * 0.7;
+    E(hx, by, R * 0.95, R * 0.2, c.color, 0, INK, R * 0.05);
+    shape([[hx - R * 0.42, by - R * 0.02], [hx - R * 0.2, by - R * 0.7], [hx + R * 0.05, by - R * 1.05], [hx + R * 0.48, by - R * 1.2, 0], [hx + R * 0.22, by - R * 0.85], [hx + R * 0.42, by - R * 0.02]], c.color, R, R * 0.05, () => { g.fillStyle = c.color2; g.fillRect(hx - R, by - R * 0.2, 2 * R, R * 0.16); }, 0.8);
+    path(() => g.rect(hx - R * 0.08, by - R * 0.21, R * 0.16, R * 0.17), null, '#e3b450', R * 0.04);
+  } else if (c.kind === 'crown') {
+    const by = hy - hh * 0.72, w = R * 0.42, top = by - R * 0.42;
+    shape([[hx - w, by], [hx - w, top, 0], [hx - w * 0.5, by - R * 0.2, 0], [hx, top - R * 0.08, 0], [hx + w * 0.5, by - R * 0.2, 0], [hx + w, top, 0], [hx + w, by]], c.color, R, R * 0.05, () => { g.fillStyle = 'rgba(120,70,0,0.3)'; g.fillRect(hx - w, by - R * 0.1, w * 2, R * 0.1); }, 0.6);
+    for (const [dx, col] of [[-0.5, '#c0283e'], [0, '#5b8fd8'], [0.5, '#4f9a8e']]) E(hx + dx * w * 1.6, by - R * 0.1, R * 0.055, R * 0.055, col, 0, INK, R * 0.02);
+    for (const dx of [-1, 0, 1]) E(hx + dx * w, (dx ? top : top - R * 0.08), R * 0.05, R * 0.05, '#fff6d0', 0, INK, R * 0.02);
+  } else if (c.kind === 'horns') {
+    for (const s of [-1, 1]) { const bx = hx + s * hw * 0.42, by = hy - hh * 0.8; shape([[bx - s * R * 0.12, by + R * 0.05], [bx + s * R * 0.1, by + R * 0.03], [bx + s * R * 0.2, by - R * 0.28, 0.6], [bx + s * R * 0.05, by - R * 0.45, 0]], c.color, R, R * 0.04, null, 0.6); }
+  } else if (c.kind === 'halo') {
+    const by = hy - hh * 1.25 + Math.sin(performance.now() / 400) * R * 0.04;
+    E(hx, by, R * 0.5, R * 0.13, null, 0, 'rgba(255,225,120,0.35)', R * 0.22);
+    E(hx, by, R * 0.5, R * 0.13, null, 0, INK, R * 0.13);
+    E(hx, by, R * 0.5, R * 0.13, null, 0, c.color, R * 0.07);
   } else if (c.kind === 'flower') {
     const fx = hx + hw * 0.55, fy = hy - hh * 0.6;
     for (let i = 0; i < 5; i++) E(fx + Math.cos(i * TAU / 5) * R * 0.12, fy + Math.sin(i * TAU / 5) * R * 0.12, R * 0.1, R * 0.1, c.color, 0, INK, R * 0.025);
@@ -677,6 +736,18 @@ function drawFood(kind, x, y, s) {
   } else if (kind === 'treat') {
     for (const [a, b] of [[-10, -4], [-10, 4], [10, -4], [10, 4]]) E(a, b, 4.5, 4.5, '#fff6e0', 0, '#c9b48a', 1.2);
     g.fillStyle = '#fff6e0'; g.fillRect(-10, -3, 20, 6);
+  } else if (kind === 'carrot') {
+    path(() => { g.moveTo(-12, -2); g.quadraticCurveTo(6, -6, 12, 0); g.quadraticCurveTo(6, 6, -12, 2); g.closePath(); }, '#e8812a', INK, 1.2);
+    for (const a of [-0.5, 0, 0.5]) path(() => { g.moveTo(-12, 0); g.quadraticCurveTo(-17, a * 8, -20, a * 10); }, null, '#4f8a3a', 2);
+  } else if (kind === 'fish') {
+    path(() => { g.moveTo(-12, 0); g.quadraticCurveTo(-2, -8, 8, 0); g.quadraticCurveTo(-2, 8, -12, 0); }, '#e98a6a', INK, 1.2);
+    path(() => { g.moveTo(7, 0); g.lineTo(13, -5); g.lineTo(13, 5); g.closePath(); }, '#e98a6a', INK, 1.2);
+    E(-7, -1.5, 1.2, 1.2, INK);
+  } else if (kind === 'bone') {
+    if (typeof drawBoneItem === 'function') drawBoneItem(0, 0, 0.9, 0.2);
+  } else if (kind === 'ice') {
+    path(() => { g.moveTo(-6, -2); g.lineTo(6, -2); g.lineTo(0, 12); g.closePath(); }, '#d9a35a', INK, 1.2);
+    E(0, -5, 7, 6, '#f4c6d2', 0, INK, 1.2); E(-2, -7, 2, 1.4, 'rgba(255,255,255,0.7)');
   } else {
     path(() => { g.moveTo(-10, 6); g.lineTo(10, 6); g.lineTo(10, -4); g.lineTo(-10, 2); g.closePath(); }, '#fff2d9', '#c58b52', 1.2);
     path(() => { g.moveTo(-10, 2); g.lineTo(10, -4); g.lineTo(10, -7); g.lineTo(-10, -1); g.closePath(); }, '#ff8fab');

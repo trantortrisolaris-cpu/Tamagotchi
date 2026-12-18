@@ -71,12 +71,12 @@ jobs:
           ./gradlew assembleDebug --no-daemon
 
       - name: Renombrar APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk Huellitas.apk
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk Pupkin.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Huellitas-apk
-          path: Huellitas.apk
+          name: Pupkin-apk
+          path: Pupkin.apk
 
       - name: Publicar release "latest" (rama main)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -84,13 +84,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest --cleanup-tag -y || true
-          gh release create latest Huellitas.apk \
+          gh release create latest Pupkin.apk \
             --target "$GITHUB_SHA" --prerelease \
-            --title "Huellitas (última versión)" \
+            --title "Pupkin (última versión)" \
             --notes "APK generado automáticamente desde el commit $GITHUB_SHA. Descárgalo desde el móvil e instálalo."
 
       - name: Publicar release de versión (tags v*)
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" Huellitas.apk --title "Huellitas $GITHUB_REF_NAME" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" Pupkin.apk --title "Pupkin $GITHUB_REF_NAME" --generate-notes
