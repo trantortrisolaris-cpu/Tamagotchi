@@ -248,8 +248,21 @@ header { display: flex; justify-content: space-between; align-items: center; }
 #frLeave.hidden + #frBack { grid-column: 1 / -1; }
 #breedAskCanvas { width: 220px; height: 110px; align-self: center; }
 #litterPups { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+#litterPups .pup {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; width: 84px;
+  padding: 0; background: none; border: none; box-shadow: none; color: var(--ink);
+}
+.card #litterPups .pup { padding: 0; background: none; border: none; box-shadow: none; color: var(--ink); }
 #litterPups canvas { width: 72px; height: 72px; border-radius: 50%; border: 3px solid var(--bone-2); background: #e4d4b4; }
-#litterPups canvas.mine { border-color: var(--red); box-shadow: 0 0 0 3px var(--ink); background: #f6d8cc; }
+#litterPups small { font-size: .66rem; font-weight: 700; line-height: 1.1; }
+#litterPups .pup i { position: absolute; top: -4px; left: 50%; transform: translateX(-50%); font-style: normal; font-size: .62rem; font-weight: 900; padding: 0 6px; border-radius: 8px; background: var(--ink); color: var(--bone); white-space: nowrap; }
+#litterPups .pup i:empty { display: none; }
+#litterPups .pup:not(:disabled) canvas { border-color: var(--gold); animation: pupPick 1.2s ease-in-out infinite; }
+@keyframes pupPick { 50% { transform: scale(1.06); } }
+#litterPups .pup.mine canvas { border-color: var(--red); box-shadow: 0 0 0 3px var(--ink); background: #f6d8cc; animation: none; }
+#litterPups .pup.mine i { background: var(--red); }
+#litterPups .pup.theirs { opacity: .55; }
+#litterPups .pup:disabled { cursor: default; }
 
 .card.shop { max-width: 420px; gap: 8px; }
 .shop-coins { font-size: 1.3rem; font-weight: 900; color: var(--red); }
@@ -343,3 +356,38 @@ header { display: flex; justify-content: space-between; align-items: center; }
   #p-actions .act { padding: 5px 8px; }
   #p-games .act.game:not(.locked) small { display: none; }
 }
+
+/* --- cámara y álbum de fotos --- */
+#camBtns { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 6px; z-index: 2; }
+.cam-btn {
+  width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--ink); padding: 0;
+  background: rgba(239,227,204,.78); font-size: 1rem; line-height: 1; box-shadow: 0 2px 0 var(--ink-2);
+}
+.cam-btn:active { transform: translateY(2px); box-shadow: none; }
+#camFlash { position: absolute; inset: 6px; border-radius: 14px; background: #fff; opacity: 0; pointer-events: none; z-index: 3; }
+#camFlash.go { animation: camFlash .45s ease-out; }
+@keyframes camFlash { 0% { opacity: .95; } 100% { opacity: 0; } }
+.card.album { max-width: 440px; }
+#albumCount { font-size: .85rem; opacity: .8; }
+#albumGrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; overflow-y: auto; max-height: 58vh; padding: 2px; }
+#albumGrid .thumb {
+  padding: 3px 3px 9px; border-radius: 4px; background: #f4ead6; border: 2px solid var(--ink);
+  box-shadow: 0 2px 0 var(--ink-2); transform: rotate(-1.5deg);
+}
+#albumGrid .thumb:nth-child(2n) { transform: rotate(1.2deg); }
+#albumGrid .thumb img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; object-position: top; }
+#photoView {
+  position: fixed; inset: 0; z-index: 11; background: rgba(12,6,12,.95);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 16px;
+}
+#photoView.hidden { display: none; }
+#photoImg { max-width: 100%; max-height: 66vh; border-radius: 4px; box-shadow: 0 10px 30px rgba(0,0,0,.7); touch-action: pan-y; }
+#photoCap { margin: 0; text-align: center; font-size: .85rem; color: var(--bone-2); max-width: 460px; }
+.photo-btns { display: flex; gap: 8px; }
+#photoView button {
+  border: 3px solid var(--ink); border-radius: 12px; padding: 10px 12px; font-weight: 800; font-size: .95rem;
+  background: var(--bone); color: var(--ink); box-shadow: 0 3px 0 var(--ink-2);
+}
+#photoView button:disabled { opacity: .35; }
+#photoView button.danger { background: #e6c2b8; color: var(--red-d); }
+#photoView button.primary { background: var(--red); color: var(--bone); min-width: 200px; text-transform: uppercase; }

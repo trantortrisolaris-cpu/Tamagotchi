@@ -25,6 +25,11 @@
 
     <div id="screenWrap">
       <canvas id="scene" width="128" height="96"></canvas>
+      <div id="camFlash"></div>
+      <div id="camBtns">
+        <button id="albumBtn" class="cam-btn" aria-label="Álbum de fotos">🖼️</button>
+        <button id="camBtn" class="cam-btn" aria-label="Sacar una foto">📷</button>
+      </div>
       <div id="toast"></div>
     </div>
     <div id="advice" class="hidden"></div>
@@ -204,10 +209,32 @@
     <div class="card">
       <h2>Menú</h2>
       <div id="menuInfo"></div>
+      <button id="btnAlbum">🖼️ Álbum de fotos</button>
       <button id="btnHelp">Cómo jugar</button>
       <button id="btnLang">🌐 Idioma · Language</button>
       <button id="btnReset" class="danger">Reiniciar partida</button>
       <button id="btnCloseMenu" class="primary">Cerrar</button>
+    </div>
+  </div>
+
+  <!-- Álbum de fotos -->
+  <div class="overlay hidden" id="album">
+    <div class="card album">
+      <h2>🖼️ Álbum de fotos</h2>
+      <p id="albumCount"></p>
+      <div id="albumGrid"></div>
+      <button id="btnCloseAlbum" class="primary">Cerrar</button>
+    </div>
+    <div id="photoView" class="hidden">
+      <img id="photoImg" alt="" />
+      <p id="photoCap"></p>
+      <div class="photo-btns">
+        <button id="photoPrev" aria-label="Anterior">◀</button>
+        <button id="photoShare">📤 Compartir</button>
+        <button id="photoDel" class="danger">🗑️ Borrar</button>
+        <button id="photoNext" aria-label="Siguiente">▶</button>
+      </div>
+      <button id="photoClose" class="primary">Volver al álbum</button>
     </div>
   </div>
 
@@ -236,7 +263,8 @@
         <li data-i18n-html><b>Limpiar</b>: puedes <b>bañarlo</b> (sube la higiene) o <b>recoger sus cacas</b> del jardín (si se acumulan se pone malo).</li>
         <li data-i18n-html><b>Dormir</b>: al llegar la noche (22:00–7:00, hora de Madrid) o si se queda sin energía, se va a su cojín a dormir. Si lo despiertas de noche, al rato vuelve a la cama. Toca a tu perro para acariciarlo.</li>
         <li data-i18n-html><b>Amigos 🐾</b>: crea una quedada y pásale el código a un amigo (cada uno en su móvil, con internet). Su perro aparecerá en tu jardín: podéis acariciaros los perros y <b>jugar juntos</b> a por la pelota.</li>
-        <li data-i18n-html><b>Cachorros 💕</b>: si los dos perros son <b>adultos</b>, uno <b>macho</b> y otro <b>hembra</b>, sanos, despiertos y con afinidad 40 o más, pueden tener cachorros (una vez al día). Cada jugador se lleva uno a su <b>familia</b>; desde el menú ⚙️ puedes elegir a quién cuidar.</li>
+        <li data-i18n-html><b>Cachorros 💕</b>: si los dos perros son <b>adultos</b>, uno <b>macho</b> y otro <b>hembra</b>, sanos, despiertos y con afinidad 40 o más, pueden tener cachorros (una vez al día). Cada cachorro sale de la raza del <b>papá</b> o de la <b>mamá</b>. Se eligen por turnos: <b>primero el dueño de la mamá</b> y luego el del papá, y cada uno se lleva el suyo a su <b>familia</b>; desde el menú ⚙️ puedes elegir a quién cuidar.</li>
+        <li data-i18n-html><b>Fotos 📷</b>: pulsa la cámara de la pantalla para sacar una foto de tu perro en casa, jugando o en el parque con tus amigos. Las verás en el <b>álbum</b> 🖼️.</li>
         <li data-i18n-html>Fases de vida: <b>cachorro → joven</b> (nivel 5) <b>→ adulto</b> (nivel 12) <b>→ abuelito</b> (nivel 25).</li>
       </ul>
       <button id="btnCloseHelp" class="primary">Entendido</button>
@@ -251,5 +279,6 @@
   <script src="tricks.js"></script>
   <script src="game.js"></script>
   <script src="social.js"></script>
+  <script src="album.js"></script>
 </body>
 </html>

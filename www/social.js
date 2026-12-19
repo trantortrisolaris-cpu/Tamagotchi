@@ -167,6 +167,7 @@ function resetRoom() {
   FR.peers.clear();
   Object.assign(FR, { sel: '', pending: '', pendingTo: '', breedFrom: '', game: null, joins: {}, lastTrick: null });
   $('#breedAsk').classList.add('hidden');
+  if (LIT) { LIT.gone = true; renderLitter(); }
 }
 function friendsConnect(code, joiner) {
   resetRoom();
@@ -194,6 +195,7 @@ function dropPeer(id) {
   if (MG && MG.duo) MG.lost(id);
   if (FR.pendingTo === id) { FR.pending = ''; FR.pendingTo = ''; }
   if (FR.breedFrom === id) { FR.breedFrom = ''; $('#breedAsk').classList.add('hidden'); }
+  if (LIT && LIT.peerId === id) { LIT.gone = true; renderLitter(); } // se fue: eliges tú
   if (FR.game) { FR.game.asked.delete(id); FR.game.acc.delete(id); }
   if (FR.sel === id) FR.sel = '';
   if (!FR.peers.size) FR.state = 'wait';
@@ -270,7 +272,8 @@ function onNetMsg(m) {
     case 'bno':
       if (FR.pendingTo === p.id) { FR.pending = ''; FR.pendingTo = ''; toast(typeof d.why === 'string' ? d.why : tx('{name} prefiere esperar.', { name: p.P.n }), 3500); }
       break;
-    case 'litter': receiveLitter(d); break;
+    case 'litter': receiveLitter(d, p); break;
+    case 'lpick': onPeerPick(p, d); break;
   }
 }
 
@@ -651,45 +654,112 @@ function onBreedRequest(p) {
   $('#breedAskText').textContent = tx('{peer} y {name} se llevan de maravilla. ¿Quieres que tengan cachorros? Cada uno os llevaréis uno a casa.', { peer: p.P.n, name: displayName() });
   $('#breedAsk').classList.remove('hidden');
 }
+// Cada cachorro sale a papá o a mamá (su raza, tal cual). Después se reparten
+// por turnos: el dueño de la mamá elige primero y el del papá, entre los que quedan.
+// El resto se va con familias que los cuidarán muy bien.
 function makeLitter(p) {
   const n = 2 + Math.floor(Math.random() * 3);
   const pups = [];
-  for (let i = 0; i < n; i++) pups.push({ sp: mixOf(S.species, p.P.sp), sx: randomSex() });
-  NET.send('litter', { pups, mine: 1 }, p.id);
-  showLitter(pups, 0);
+  for (let i = 0; i < n; i++) pups.push({ sp: Math.random() < 0.5 ? S.species : p.P.sp, sx: randomSex() });
+  if (S.species !== p.P.sp && pups.every(x => x.sp === pups[0].sp)) pups[n - 1].sp = pups[0].sp === S.species ? p.P.sp : S.species; // que salgan de las dos razas
+  const first = S.sex === 'f' ? NET.id : p.id; // elige primero la mamá
+  NET.send('litter', { pups, first }, p.id);
+  showLitter(pups, first, p);
 }
-function receiveLitter(d) {
+function receiveLitter(d, p) {
   if (!d || !Array.isArray(d.pups) || !d.pups.length || d.pups.length > 6) return;
-  if (!d.pups.every(p => p && ensureBreed(p.sp) && (p.sx === 'm' || p.sx === 'f'))) return;
-  showLitter(d.pups, Math.min(d.pups.length - 1, d.mine | 0));
+  if (!d.pups.every(x => x && ensureBreed(x.sp) && (x.sx === 'm' || x.sx === 'f'))) return;
+  if (d.first !== NET.id && d.first !== p.id) { // versión antigua: el cachorro ya venía asignado
+    showLitter(d.pups, NET.id, p, Math.min(d.pups.length - 1, d.mine | 0));
+    return;
+  }
+  showLitter(d.pups, d.first, p);
 }
-let litterPick = null;
-function showLitter(pups, idx) {
-  litterPick = pups[idx];
+let LIT = null;
+function showLitter(pups, first, p, fixed) {
+  LIT = { pups, first, peerId: p.id, peerName: p.P.n, mum: S.sex === 'f' ? displayName() : p.P.n, picks: {}, gone: false, at: Date.now() };
+  if (fixed !== undefined) LIT.picks[NET.id] = fixed;
   S.lastLitter = Date.now();
   happyFor(4000); burst('heart', 10); sfx('evolve');
   save();
   const box = $('#litterPups');
-  box.innerHTML = '';
-  pups.forEach((p, i) => {
+  box.textContent = '';
+  pups.forEach((x, i) => {
+    const b = document.createElement('button');
+    b.className = 'pup'; b.dataset.i = i;
     const c = document.createElement('canvas');
-    c.className = i === idx ? 'mine' : '';
-    box.appendChild(c);
-    drawPortrait(c, p.sp);
+    b.appendChild(c);
+    const lb = document.createElement('small');
+    lb.textContent = `${sexIcon(x.sx)} ${ensureBreed(x.sp).label}`;
+    b.appendChild(lb);
+    const tag = document.createElement('i');
+    b.appendChild(tag);
+    box.appendChild(b);
+    drawPortrait(c, x.sp);
   });
-  const P = ensureBreed(litterPick.sp);
-  const f = litterPick.sx === 'f';
-  $('#litterText').textContent = tx(f ? '¡{n} cachorros! El tuyo (marcado) es una hembra {icon}: {breed}. Los demás se van con familias que los cuidarán muy bien.' : '¡{n} cachorros! El tuyo (marcado) es un macho {icon}: {breed}. Los demás se van con familias que los cuidarán muy bien.', { n: pups.length, icon: sexIcon(litterPick.sx), breed: P.mix ? P.label.toLowerCase() : tx('de raza {b}', { b: P.label }) });
   $('#litterName').value = '';
-  $('#litterOk').disabled = true;
   $('#litter').classList.remove('hidden');
+  renderLitter();
+}
+const myPick = () => (LIT ? LIT.picks[NET.id] : undefined);
+function litterTurn() {
+  if (!LIT || myPick() !== undefined) return false;
+  return LIT.first === NET.id || LIT.picks[LIT.peerId] !== undefined || LIT.gone;
+}
+function renderLitter() {
+  if (!LIT) return;
+  const mine = myPick(), theirs = LIT.picks[LIT.peerId];
+  document.querySelectorAll('#litterPups .pup').forEach(b => {
+    const i = +b.dataset.i;
+    b.classList.toggle('mine', i === mine);
+    b.classList.toggle('theirs', i === theirs);
+    b.disabled = !litterTurn() || i === theirs;
+    b.querySelector('i').textContent = i === mine ? tx('Tuyo') : i === theirs ? LIT.peerName : '';
+  });
+  const n = LIT.pups.length;
+  let msg;
+  if (mine !== undefined) {
+    const x = LIT.pups[mine], P = ensureBreed(x.sp);
+    msg = tx(x.sx === 'f' ? 'Te llevas una hembra {icon} de raza {breed}. ¡Ponle nombre!' : 'Te llevas un macho {icon} de raza {breed}. ¡Ponle nombre!', { icon: sexIcon(x.sx), breed: P.label });
+    if (theirs === undefined && !LIT.gone) msg += ' ' + tx('{name} está eligiendo el suyo…', { name: LIT.peerName });
+    else msg += ' ' + tx('Los demás se van con familias que los cuidarán muy bien.');
+  } else if (litterTurn()) {
+    msg = LIT.first === NET.id
+      ? tx('¡{n} cachorros! Como {mum} es la mamá, eliges tú primero. Toca el que quieras llevarte.', { n, mum: LIT.mum })
+      : tx('¡Te toca elegir! Toca el cachorro que quieras llevarte.');
+  } else {
+    msg = tx('¡{n} cachorros! Como {mum} es la mamá, su dueño elige primero. Espera un momento…', { n, mum: LIT.mum });
+  }
+  $('#litterText').textContent = msg;
+  $('#litterName').disabled = mine === undefined;
+  $('#litterOk').disabled = mine === undefined || !$('#litterName').value.trim();
+}
+function pickPup(i) {
+  if (!litterTurn() || i === LIT.picks[LIT.peerId] || !LIT.pups[i]) return;
+  LIT.picks[NET.id] = i;
+  sfx('click'); burst('heart', 3);
+  if (!LIT.gone) NET.send('lpick', { i }, LIT.peerId);
+  renderLitter();
+  $('#litterName').focus();
+}
+function onPeerPick(p, d) {
+  if (!LIT || p.id !== LIT.peerId || LIT.picks[p.id] !== undefined) return;
+  const i = d.i | 0;
+  if (!LIT.pups[i] || i === myPick()) return;
+  LIT.picks[p.id] = i;
+  // si solo queda uno, es para ti
+  const left = LIT.pups.map((_, k) => k).filter(k => k !== i);
+  if (myPick() === undefined && left.length === 1) LIT.picks[NET.id] = left[0];
+  renderLitter();
 }
 function adoptPup() {
   const name = $('#litterName').value.trim();
-  if (!name || !litterPick) return;
-  const pup = Object.assign(dogFields(litterPick.sp, name, litterPick.sx), { stage: 1, hatch: 1, affinity: 50 });
+  const i = myPick();
+  if (!name || i === undefined) return;
+  const x = LIT.pups[i];
+  const pup = Object.assign(dogFields(x.sp, name, x.sx), { stage: 1, hatch: 1, affinity: 50 });
   S.family.push(pup);
-  litterPick = null;
+  LIT = null;
   $('#litter').classList.add('hidden');
   save(); updateUI();
   toast(tx('¡{name} ya es de la familia! Desde el menú ⚙️ puedes elegir a quién cuidar.', { name }), 4000);
@@ -781,7 +851,8 @@ function bindFriends() {
     const from = FR.breedFrom; FR.breedFrom = '';
     if (from) NET.send('bno', { why: tx('El dueño de {name} prefiere esperar.', { name: displayName() }) }, from);
   };
-  $('#litterName').addEventListener('input', () => { $('#litterOk').disabled = !$('#litterName').value.trim(); });
+  $('#litterName').addEventListener('input', () => { $('#litterOk').disabled = myPick() === undefined || !$('#litterName').value.trim(); });
+  $('#litterPups').onclick = e => { const b = e.target.closest('.pup'); if (b) pickPup(+b.dataset.i); };
   $('#litterName').addEventListener('keydown', e => { if (e.key === 'Enter') adoptPup(); });
   $('#litterOk').onclick = adoptPup;
   window.addEventListener('pagehide', () => { if (FR.state !== 'off' && NET.up) NET.send('bye', {}); });

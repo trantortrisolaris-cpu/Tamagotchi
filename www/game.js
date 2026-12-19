@@ -358,13 +358,19 @@ function scoop() {
   showPanel('actions'); updateUI();
 }
 
+const MED_PRICE = 15; // la medicina del veterinario no es gratis
 function medicine() {
   if (!canAct(false)) return;
   if (!S.sick) { toast(tx('No está enfermo… ¡y no le gusta la medicina!')); S.happy = clamp(S.happy - 5); sadFor(1500); sfx('no'); updateUI(); return; }
+  if (S.coins < MED_PRICE) {
+    toast(tx('La medicina cuesta {p} 🪙 y tienes {n}. Gana monedas con los minijuegos, entrenando o paseando.', { p: MED_PRICE, n: S.coins }), 4000);
+    sfx('no'); return;
+  }
+  S.coins -= MED_PRICE;
   S.sick = false; S.health = clamp(S.health + 20); addAffinity(1);
   burst('star', 5); sfx('level');
-  toast(tx('¡Se siente mucho mejor!'));
-  updateUI();
+  toast(tx('¡Se siente mucho mejor!') + ` −${MED_PRICE} 🪙`);
+  save(); updateUI();
 }
 
 function lights() {
@@ -963,7 +969,7 @@ function updateUI() {
     b.disabled = !['shop', 'friends'].includes(b.dataset.act) && (S.stage === 0 || (S.sleeping && !['lights', 'clean', 'medicine'].includes(b.dataset.act)));
   });
   // estar enfermo pasa por delante de los consejos del tiempo, y en rojo
-  const sickAdv = S.sick && S.stage > 0 ? '🤒 ' + tx('¡{name} está enfermo! Dale la medicina 💊 para que se cure.', { name: displayName() }) : '';
+  const sickAdv = S.sick && S.stage > 0 ? '🤒 ' + tx('¡{name} está enfermo! Dale la medicina 💊 ({p} 🪙) para que se cure.', { name: displayName(), p: MED_PRICE }) : '';
   const adv = sickAdv || weatherAdvice();
   $('#advice').textContent = adv;
   $('#advice').classList.toggle('hidden', !adv);
