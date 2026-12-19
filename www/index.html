@@ -44,7 +44,7 @@
         <button class="act" data-act="train"><span>💪</span>Entrenar</button>
         <button class="act" data-act="walk"><span>🚶</span>Pasear</button>
         <button class="act" data-act="clean"><span>🧽</span>Limpiar<i id="cleanBadge" class="badge hidden"></i></button>
-        <button class="act" data-act="medicine"><span>💊</span>Medicina</button>
+        <button class="act" data-act="medicine"><span>💊</span>Medicina<i id="medBadge" class="badge hidden">!</i></button>
         <button class="act" data-act="lights"><span id="lightIcon">🌙</span><b id="lightLbl">Dormir</b></button>
         <button class="act" data-act="shop"><span>🛒</span>Tienda</button>
         <button class="act" data-act="friends"><span>🐾</span>Amigos<i id="friendBadge" class="badge on hidden">●</i></button>
@@ -59,7 +59,7 @@
       <div class="panel hidden" id="p-friends">
         <div class="gtext" id="frText"></div>
         <div id="frIdle" class="frbox">
-          <button class="act" id="frCreate"><span>🏡</span><b>Crear quedada</b><small>Invita a un amigo</small></button>
+          <button class="act" id="frCreate"><span>🏡</span><b>Crear quedada</b><small>Invita a tus amigos</small></button>
           <button class="act" id="frJoinShow"><span>🔑</span><b>Unirme</b><small>Tengo un código</small></button>
           <div id="frJoinRow" class="hidden">
             <input id="frCode" maxlength="4" placeholder="CÓDIGO" autocomplete="off" autocapitalize="characters" spellcheck="false" />
@@ -70,8 +70,11 @@
           <div class="frcode"><small>Código de la quedada</small><b id="frCodeShow">----</b></div>
         </div>
         <div id="frOn" class="frbox hidden">
+          <div id="frPeers" class="hidden"></div>
           <button class="act" id="frPlay"><span>⚽</span><b>Jugar juntos</b><small>¡A por la pelota!</small></button>
+          <button class="act" id="frTricks"><span>🎪</span><b>Trucos</b><small>¡A la vez!</small></button>
           <button class="act" id="frBreed"><span>💕</span><b>Tener cachorros</b><small id="frBreedInfo"></small></button>
+          <div class="frmini" id="frCodeOn"></div>
         </div>
         <button class="act back" id="frLeave">👋 Despedirse</button>
         <button class="act back" data-back id="frBack">↩ Volver</button>

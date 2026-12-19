@@ -19,6 +19,7 @@ const TRICK = Object.fromEntries(TRICKS.map(x => [x.id, x]));
 const trickProgress = id => (S && S.tricks && S.tricks[id]) || 0;
 const learned = id => trickProgress(id) >= 100;
 const learnedTricks = () => TRICKS.filter(x => learned(x.id));
+let trickReturn = 'actions'; // panel al que vuelve «Volver» (acciones o la quedada)
 
 /* ---------------- Panel de trucos ---------------- */
 function renderTricks() {
@@ -93,6 +94,7 @@ function doTrick(id) {
   S.trickT = S.trickT || {};
   if (Date.now() - (S.trickT[id] || 0) > 30 * 60e3) { S.trickT[id] = Date.now(); S.coins += 2; toast(tx('¡Muy bien, {name}! +2 🪙', { name: displayName() })); }
   else toast(tx('¡Muy bien, {name}!', { name: displayName() }));
+  if (typeof friendsTrick === 'function') friendsTrick(id); // tus amigos de la quedada lo ven
   normalize(); save(); updateUI();
 }
 function playTrick(id, speed = 1) {

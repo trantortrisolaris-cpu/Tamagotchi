@@ -135,7 +135,7 @@ function weatherAdvice() {
 function nightAt(ts) { const h = madrid(ts).h; return h < 7 || h >= 22; }
 // no se duerme en mitad de un minijuego, un entrenamiento o un paseo
 const busyNow = () => !!((typeof MG !== 'undefined' && MG) || T.running || (S && S.walk));
-const together = () => typeof FR !== 'undefined' && FR.state === 'on' && !!FR.peer;
+const together = () => typeof FR !== 'undefined' && FR.state === 'on' && FR.peers.size > 0;
 
 function stepSim(m, ts, seenAt, live) {
   if (!hasDog() || S.stage === 0) return;
@@ -714,7 +714,38 @@ function currentMood(now) {
   return 'normal';
 }
 
+// bocadillo con un termómetro sobre la cabeza: así se ve de un vistazo que está malito
+function drawSickBubble(info, t) {
+  const x = info.mouthX + (A.x < W / 2 ? 30 : -30), y = info.headY - info.R * 1.1 + Math.sin(t * 3) * 2;
+  const r = 13;
+  path(() => { g.arc(x, y, r, 0, TAU); g.moveTo(x - 4, y + r - 1); g.lineTo(x - (x > A.x ? 12 : -12), y + r + 8); g.lineTo(x + 4, y + r - 1); }, '#efe3cc', INK, 2);
+  g.save(); g.translate(x, y); g.rotate(0.6);
+  path(() => g.roundRect ? g.roundRect(-2.6, -9, 5.2, 13, 2.6) : g.rect(-2.6, -9, 5.2, 13), '#ffffff', INK, 1.4);
+  E(0, 6, 4.2, 4.2, '#e0344e', 0, INK, 1.4);
+  const lvl = 0.5 + 0.35 * Math.abs(Math.sin(t * 2));
+  path(() => g.rect(-1.2, 4 - 11 * lvl, 2.4, 11 * lvl), '#e0344e');
+  g.restore();
+}
+
 /* ---------------- Bucle de render ---------------- */
+// Todo en una pantalla, sin scroll: la escena se encoge lo justo para que
+// quepan las barras y el menú de abajo (con su botón «Volver»).
+function fitLayout() {
+  const app = $('#app'), wrap = $('#screenWrap');
+  const cs = getComputedStyle(app);
+  const gap = parseFloat(cs.rowGap) || 0;
+  let used = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom), n = 0;
+  for (const el of app.children) {
+    if (el === wrap || el.offsetParent === null) continue;
+    used += el.id === 'panels' ? el.scrollHeight : el.offsetHeight; n++;
+  }
+  used += gap * n + 6; // + borde del marco
+  const maxW = app.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  const avail = window.innerHeight - used - 12; // 12 = relleno del marco
+  const cw = Math.max(Math.min(maxW - 12, 184), Math.min(maxW - 12, Math.floor(avail * W / H)));
+  const w = cw + 12 + 'px';
+  if (wrap.style.width !== w) { wrap.style.width = w; resize(); }
+}
 function resize() {
   const r = cv.getBoundingClientRect();
   const dpr = Math.min(3, window.devicePixelRatio || 1);
@@ -735,10 +766,11 @@ function drawGroundDetails() {
 
 function drawGardenLife(t, now, dt, walking) {
   if (!S) return;
-  drawYardItems(t);
+  const park = together(); // de quedada en el parque: sin caseta, cuenco ni juguetes de casa
+  if (!park) drawYardItems(t);
   if (!hasDog()) return;
   if (walking) drawGroundDetails();
-  else {
+  else if (!park) {
     drawPoops(S.poops, t);
     if (A.scoop) { // recogedor que pasa por donde estaban las cacas
       const p = (now - A.scoop.t0) / 900;
@@ -760,7 +792,7 @@ function drawGardenLife(t, now, dt, walking) {
   const active = !S.sleeping && (panel === 'actions' || panel === 'friends') && !A.eating && !bathing && S.health > 15;
   if (active && now > A.nextWander) {
     // con un amigo de visita, se queda cerca de él para jugar
-    A.targetX = together() && Math.random() < 0.7 ? Math.max(70, Math.min(250, FR.x + (Math.random() < 0.5 ? -78 : 78))) : 90 + Math.random() * 130;
+    A.targetX = together() ? (Math.random() < 0.5 ? nearFriendX() : 30 + Math.random() * 260) : 90 + Math.random() * 130;
     A.nextWander = now + 2500 + Math.random() * 4500;
   }
   if (!active && panel !== 'actions' && panel !== 'walk' && panel !== 'friends') A.targetX = 150;
@@ -780,9 +812,13 @@ function drawGardenLife(t, now, dt, walking) {
   const dogO = {
     t, facing: lying ? 0 : A.facing, mood: bathing ? 'happy' : currentMood(now), eating: !!A.eating, moving: A.moving, sadness: S.happy < 20 || S.affinity < 12, gear: lying || bathing ? Object.assign(gearFor(), { coat: null }) : gearFor(), lying,
   };
-  const info = A.trick ? drawTrickDog(S.species, S.stage, A.trick.id, (now - A.trick.t0) / 1000 / A.trick.dur, A.x, GROUND + 8, Object.assign(dogO, { facing: 0 }))
-    : drawDog(S.species, S.stage, A.x, GROUND + 8, dogO);
+  // con muchos amigos de visita, todos los perros se dibujan algo más pequeños para caber
+  const k = together() ? crowdScale(FR.peers.size + 1) : 1;
+  const draw = (x, y) => A.trick ? drawTrickDog(S.species, S.stage, A.trick.id, (now - A.trick.t0) / 1000 / A.trick.dur, x, y, Object.assign(dogO, { facing: 0 }))
+    : drawDog(S.species, S.stage, x, y, dogO);
+  const info = k === 1 ? draw(A.x, GROUND + 8) : drawScaled(k, A.x, GROUND + 8, draw);
   A.info = info;
+  if (S.sick) drawSickBubble(info, t);
   if (bathing) {
     const k = (A.bathUntil - now) / 3200;
     drawTub(A.x, GROUND + 8, t, k);
@@ -821,7 +857,7 @@ function frame(now) {
   const walking = hasDog() && S.stage > 0 && !S.sleeping && now < A.walkUntil;
   if (walking) A.scroll += (S.stage === 4 ? 26 : 40) * dt;
   if (MG) drawLitLayer(lt, () => MG.draw(t, now, dt));
-  else { drawLitLayer(lt, () => drawGardenLife(t, now, dt, walking)); if (S && !walking) drawDecorGlow(lt, t); }
+  else { drawLitLayer(lt, () => drawGardenLife(t, now, dt, walking)); if (S && !walking && !together()) drawDecorGlow(lt, t); }
   if (!MG && hasDog() && now < A.flashUntil) {
     const k = (A.flashUntil - now) / 2000;
     const gr = g.createRadialGradient(A.x, GROUND - 50, 5, A.x, GROUND - 50, 110);
@@ -926,9 +962,14 @@ function updateUI() {
   document.querySelectorAll('#p-actions .act').forEach(b => {
     b.disabled = !['shop', 'friends'].includes(b.dataset.act) && (S.stage === 0 || (S.sleeping && !['lights', 'clean', 'medicine'].includes(b.dataset.act)));
   });
-  const adv = weatherAdvice();
+  // estar enfermo pasa por delante de los consejos del tiempo, y en rojo
+  const sickAdv = S.sick && S.stage > 0 ? '🤒 ' + tx('¡{name} está enfermo! Dale la medicina 💊 para que se cure.', { name: displayName() }) : '';
+  const adv = sickAdv || weatherAdvice();
   $('#advice').textContent = adv;
   $('#advice').classList.toggle('hidden', !adv);
+  $('#advice').classList.toggle('alert', !!sickAdv);
+  $('#medBadge').classList.toggle('hidden', !(S.sick && S.stage > 0));
+  document.querySelector('#p-actions [data-act="medicine"]').classList.toggle('urgent', !!(S.sick && S.stage > 0));
 }
 function updateAwayUI() {
   if (!S.away) return;
@@ -1111,7 +1152,7 @@ function bind() {
     ({
       food: () => { if (canAct()) showPanel('food'); },
       play: () => { if (canAct()) showPanel('games'); },
-      train: () => { if (canAct()) showPanel('tricks'); }, walk: startWalk, medicine, lights,
+      train: () => { if (canAct()) { trickReturn = 'actions'; showPanel('tricks'); } }, walk: startWalk, medicine, lights,
       clean: () => { if (canAct(false)) showPanel('clean'); },
       friends: () => { if (hasDog() && S.stage > 0) showPanel('friends'); else toast(tx('Primero despierta a tu cachorro.')); },
       shop: () => openShop(),
@@ -1134,7 +1175,11 @@ function bind() {
   });
   $('#p-tricks').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.back !== undefined) { sfx('click'); showPanel('actions'); return; }
+    if (b.dataset.back !== undefined) {
+      sfx('click');
+      const to = trickReturn === 'friends' && typeof FR !== 'undefined' && FR.state !== 'off' ? 'friends' : 'actions';
+      trickReturn = 'actions'; showPanel(to); return;
+    }
     if (b.dataset.train) startTrain(b.dataset.train);
     else if (b.dataset.do) { doTrick(b.dataset.do); renderTricks(); }
   });
@@ -1239,12 +1284,17 @@ function bind() {
     else { tick(); fetchWeather(); }
   });
   window.addEventListener('pagehide', save);
-  window.addEventListener('resize', resize);
+  window.addEventListener('resize', () => { resize(); fitLayout(); });
+  if (window.ResizeObserver) {
+    const ro = new ResizeObserver(() => requestAnimationFrame(fitLayout));
+    for (const id of ['#panels', '#stats', '#advice', '#xpRow', 'header']) ro.observe($(id));
+  }
 }
 
 /* ---------------- Inicio ---------------- */
 function init() {
   resize();
+  requestAnimationFrame(fitLayout);
   buildStats();
   bind();
   $('#btnSound').textContent = soundOn ? '🔊' : '🔇';

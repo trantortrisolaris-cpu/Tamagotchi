@@ -197,13 +197,24 @@ const PAL = {
 };
 
 let bgKey = '', bgBase = null, bgLit = null, bgLitKey = '';
+// En una quedada (y en su juego de pelota) estamos en un parque, no en casa.
+// Cuantos más perros, más se aleja la cámara: zoom < 1.
+function parkView() {
+  const duo = typeof MG !== 'undefined' && MG && MG.duo;
+  const on = duo || (typeof together === 'function' && together());
+  if (!on) return null;
+  const n = duo ? MG.players.length : FR.peers.size + 1;
+  return { zoom: typeof crowdScale === 'function' ? crowdScale(n) : 1 };
+}
 function sceneState() {
   const m = sceneClock();
   const season = seasonOf(m);
+  const pk = parkView();
   return {
     m, season, foliage: QS.has('foliage') ? +QS.get('foliage') : foliageOf(m, season),
     snow: WX.kind === 'snow' || (QS.get('snow') === '1'), xmas: isXmas(m),
     deluxe: typeof S !== 'undefined' && S && S.owned && S.owned.caseta,
+    park: !!pk, zoom: pk ? pk.zoom : 1,
   };
 }
 
@@ -215,6 +226,14 @@ function buildScenery(st) {
   withCtx(cx, () => {
     drawMountains(st);
     drawHills(st, P);
+    if (st.park) {
+      parkCam(st, () => drawParkBack(st, P));
+      drawGround(st, P);
+      parkCam(st, () => drawParkFront(st));
+      const rnd = rng(99);
+      for (let i = 0; i < 700; i++) { g.fillStyle = `rgba(${rnd() < 0.5 ? '255,250,235' : '60,30,50'},${0.03 + rnd() * 0.05})`; g.fillRect(rnd() * W, 60 + rnd() * (H - 60), 1, 1); }
+      return;
+    }
     drawHouse(st);
     drawTree(st, P);
     drawFence(st);
@@ -500,7 +519,7 @@ function drawGround(st, P) {
   // franjas de césped segado
   if (!snow) for (let i = 0; i < 5; i++) { g.fillStyle = i % 2 ? 'rgba(255,255,220,0.07)' : 'rgba(0,40,0,0.05)'; g.fillRect(0, GROUND - 4 + i * 8, W, 8); }
   // sendero de losas hasta la puerta
-  for (let i = 0; i < 6; i++) {
+  if (!st.park) for (let i = 0; i < 6; i++) {
     const k = i / 5, x = 271 - k * 30 + Math.sin(i) * 3, y = GROUND - 9 + k * 40;
     const s = 0.55 + k * 0.6;
     path(() => crPath(blobPts(x, y, 9 * s, 3.6 * s, i * 1.7, 7)), snow ? '#e2e8f0' : '#c9bfae', 'rgba(43,26,16,0.6)', 0.9);
@@ -525,7 +544,7 @@ function drawGround(st, P) {
     const cols = S2 === 'spring' ? ['#ffffff', '#ffd23f', '#f28aa0', '#c9a0ff', '#e63946'] : ['#ffd23f', '#ffffff', '#ff9f43'];
     for (let i = 0; i < (S2 === 'spring' ? 22 : 10); i++) flowerAt(8 + rnd() * 304, GROUND + 8 + rnd() * 28, cols[i % cols.length], 0.8 + rnd() * 0.4);
   }
-  if (!snow && S2 === 'summer') for (const sx of [196, 208]) { // girasoles junto a la valla
+  if (!snow && S2 === 'summer' && !st.park) for (const sx of [196, 208]) { // girasoles junto a la valla
     path(() => { g.moveTo(sx, GROUND - 2); g.quadraticCurveTo(sx + 2, 176, sx, 160); }, null, '#3f7d3a', 2);
     E(sx + 4, 176, 4, 2, '#4f9a3a', 0.4);
     for (let i = 0; i < 12; i++) E(sx + Math.cos(i * TAU / 12) * 5, 158 + Math.sin(i * TAU / 12) * 5, 3, 1.6, '#f6c21c', i * TAU / 12, 'rgba(120,70,0,0.5)', 0.5);
@@ -572,10 +591,65 @@ function drawDoghouse(st) {
   if (st.xmas) path(() => { g.moveTo(x0 - 6, top + 4); for (let x = x0 - 6; x <= x1 + 6; x += 8) g.quadraticCurveTo(x + 4, top + 8, x + 8, top + 4); }, null, '#2f6b3a', 1.3);
 }
 
+/* --- El parque de las quedadas --- */
+// «cámara»: escala el parque alrededor del suelo; con zoom < 1 se ve más trozo de parque
+function parkCam(st, fn) {
+  const z = st.zoom;
+  g.save(); g.translate(W / 2, GROUND); g.scale(z, z); g.translate(-W / 2, -GROUND);
+  fn();
+  g.restore();
+}
+const parkToScreen = (x, y, z) => [W / 2 + (x - W / 2) * z, GROUND + (y - GROUND) * z];
+const PARK_LAMPS = [[-150, 198], [26, 198], [204, 198], [384, 198], [560, 198]];
+function drawParkBack(st, P) {
+  const tree = (x, base, s, flip) => {
+    g.save(); g.translate(x, base); g.scale(flip ? -s : s, s); g.translate(-56, -192);
+    drawTree(st, P); g.restore();
+  };
+  // árboles lejanos y luego los de delante
+  for (const [x, s, f] of [[-210, 0.34, 0], [-90, 0.3, 1], [40, 0.32, 0], [150, 0.28, 1], [262, 0.33, 0], [380, 0.3, 1], [500, 0.34, 0]]) tree(x, 182, s, f);
+  // setos
+  const hedge = st.snow ? '#6f8a72' : st.season === 'autumn' ? '#5c6a32' : '#35603a';
+  for (let x = -260; x < 600; x += 15) E(x, 187 + Math.sin(x) * 1.5, 11, 8, hedge, 0, 'rgba(22,14,20,0.55)', 1);
+  if (st.snow) for (let x = -260; x < 600; x += 15) E(x, 181, 9, 2.4, '#fbfdff');
+  for (const [x, s, f] of [[-160, 0.5, 1], [-20, 0.55, 0], [300, 0.52, 1], [440, 0.56, 0]]) tree(x, 192, s, f);
+}
+function drawParkFront(st) {
+  // camino de tierra que cruza el parque
+  const sand = st.snow ? '#e4e8ee' : '#cdb48c';
+  path(() => { g.moveTo(-300, GROUND + 6); g.bezierCurveTo(0, GROUND - 2, 320, GROUND + 4, 620, GROUND - 2); g.lineTo(620, GROUND + 16); g.bezierCurveTo(320, GROUND + 18, 0, GROUND + 10, -300, GROUND + 22); g.closePath(); }, sand, 'rgba(43,26,16,0.5)', 1);
+  const rnd = rng(41);
+  for (let i = 0; i < 60; i++) E(-280 + rnd() * 880, GROUND + 6 + rnd() * 12, 1.2, 0.8, 'rgba(90,60,30,0.35)');
+  // fuente
+  const fx = 300, fy = 196;
+  E(fx, fy, 30, 7, '#b8b0a6', 0, INK, 1.5);
+  E(fx, fy - 2, 25, 4.5, st.snow ? '#dfe9f3' : '#5fa8c8');
+  path(() => g.rect(fx - 3.5, fy - 24, 7, 22), '#b8b0a6', INK, 1.2);
+  E(fx, fy - 24, 11, 3, '#b8b0a6', 0, INK, 1.2);
+  if (!st.snow) for (const d of [-1, 1]) path(() => { g.moveTo(fx, fy - 30); g.quadraticCurveTo(fx + d * 14, fy - 40, fx + d * 20, fy - 4); }, null, 'rgba(200,235,255,0.8)', 1.6);
+  // bancos
+  for (const bx of [-80, 120, 470]) {
+    const by = 194;
+    for (const lx of [-14, 14]) line(bx + lx, by - 8, bx + lx, by, INK, 2.2);
+    path(() => g.rect(bx - 20, by - 11, 40, 4), '#7a4c3c', INK, 1.2);
+    path(() => g.rect(bx - 20, by - 22, 40, 3.5), '#7a4c3c', INK, 1.2);
+    path(() => g.rect(bx - 20, by - 17, 40, 3.5), '#7a4c3c', INK, 1.2);
+    for (const lx of [-16, 16]) line(bx + lx, by - 22, bx + lx, by - 11, INK, 1.6);
+    if (st.snow) E(bx, by - 11.5, 19, 1.6, '#fbfdff');
+  }
+  // farolas
+  for (const [lx, ly] of PARK_LAMPS) {
+    line(lx, ly, lx, ly - 46, INK, 3); line(lx, ly, lx, ly - 46, '#3a3040', 1.6);
+    E(lx, ly, 5, 1.5, INK);
+    path(() => { g.moveTo(lx - 5, ly - 46); g.lineTo(lx + 5, ly - 46); g.lineTo(lx + 3.5, ly - 56); g.lineTo(lx - 3.5, ly - 56); g.closePath(); }, '#f3dfa0', INK, 1.2);
+    path(() => { g.moveTo(lx - 6, ly - 56); g.lineTo(lx, ly - 61); g.lineTo(lx + 6, ly - 56); g.closePath(); }, '#2a2030', INK, 1.1);
+  }
+}
+
 /* ---------------- Capas dinámicas ---------------- */
 function getScenery(lt) {
   const st = sceneState();
-  const key = [st.season, st.foliage.toFixed(2), st.snow, st.xmas, st.deluxe, cv.width].join('|');
+  const key = [st.season, st.foliage.toFixed(2), st.snow, st.xmas, st.deluxe, cv.width, st.park, st.zoom].join('|');
   if (key !== bgKey || !bgBase) { bgBase = buildScenery(st); bgKey = key; bgLitKey = ''; }
   const q = lt.mul.map(v => Math.round(v / 6) * 6);
   const lk = q.join(',');
@@ -596,6 +670,19 @@ const FX = { parts: [], flash: 0, nextBolt: 0, bolt: null, smoke: [], lastSpawn:
 
 function drawLights(lt, st, t) {
   const night = 1 - lt.L;
+  if (st.park) { // farolas del parque
+    if (night > 0.15) {
+      const k = Math.min(1, (night - 0.15) * 1.6);
+      for (const [lx, ly] of PARK_LAMPS) {
+        const [x, y] = parkToScreen(lx, ly - 51, st.zoom);
+        const r = 34 * st.zoom;
+        const gr = g.createRadialGradient(x, y, 1, x, y, r);
+        gr.addColorStop(0, `rgba(255,214,120,${0.55 * k})`); gr.addColorStop(1, 'rgba(255,214,120,0)');
+        g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
+      }
+    }
+    return;
+  }
   // llamas de las velas (siempre encendidas; de noche iluminan el jardín)
   CANDLES.forEach(([x, y, h], i) => {
     const fy = y - h - 2.5, fl = 1 + 0.18 * Math.sin(t * 11 + i * 2) * Math.sin(t * 4.3 + i);
@@ -636,7 +723,7 @@ function drawWeather(lt, st, dt, t, now, garden = true) {
   const wind = Math.min(40, WX.wind) / 40;
   const spawn = (n, f) => { for (let i = 0; i < n; i++) FX.parts.push(f()); };
   // humo de la chimenea con frío
-  if (garden && (WX.temp < 14 || st.season === 'winter')) {
+  if (garden && !st.park && (WX.temp < 14 || st.season === 'winter')) {
     if (Math.random() < dt * 2.2) FX.smoke.push({ x: 290, y: 84, r: 3, life: 3.5 });
     for (const p of FX.smoke) { p.life -= dt; p.y -= 9 * dt; p.x += (4 + wind * 22) * dt; p.r += 3 * dt; }
     FX.smoke = FX.smoke.filter(p => p.life > 0);
