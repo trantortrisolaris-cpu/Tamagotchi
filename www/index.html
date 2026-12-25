@@ -211,6 +211,7 @@
       <div id="menuInfo"></div>
       <button id="btnAlbum">🖼️ Álbum de fotos</button>
       <button id="btnHelp">Cómo jugar</button>
+      <button id="btnNotif" class="hidden"></button>
       <button id="btnLang">🌐 Idioma · Language</button>
       <button id="btnReset" class="danger">Reiniciar partida</button>
       <button id="btnCloseMenu" class="primary">Cerrar</button>
@@ -238,6 +239,16 @@
     </div>
   </div>
 
+  <!-- Avisos en el móvil (solo en la app de Android) -->
+  <div class="overlay hidden" id="notifAsk">
+    <div class="card">
+      <h2>🔔 Avisos</h2>
+      <p id="notifText"></p>
+      <button id="btnNotifYes" class="primary">Sí, avísame</button>
+      <button id="btnNotifNo">Ahora no</button>
+    </div>
+  </div>
+
   <!-- Idioma -->
   <div class="overlay hidden" id="langPick">
     <div class="card">
@@ -253,7 +264,7 @@
       <ul>
         <li data-i18n-html>El perro que te toca es <b>aleatorio</b>: solo eliges su nombre.</li>
         <li data-i18n-html><b>Afinidad 💞</b>: al principio no te conoce. Sube dándole de comer, jugando, paseando, bañándolo y acariciándolo. Por debajo de 40 <b>no siempre te obedece</b> (bañarse, dormir, pasear, entrenar).</li>
-        <li data-i18n-html>Si no le das de comer, no juegas con él o no le visitas, la afinidad baja. Si llega a 0, <b>se irá</b>, y entre 12 y 24 horas después llegará otro perro de otra raza.</li>
+        <li data-i18n-html>Si no le das de comer, no juegas con él o no le visitas, la afinidad baja poco a poco. Si pasa <b>4 o 5 días</b> sin que nadie lo cuide, <b>se irá</b>, y entre 12 y 24 horas después llegará otro perro de otra raza.</li>
         <li data-i18n-html><b>Jugar</b>: siete minijuegos. Tres están abiertos desde el principio; el resto se <b>desbloquean</b> con el nivel de tu perro, con monedas o aprendiendo trucos.</li>
         <li data-i18n-html><b>Entrenar</b>: enseña <b>trucos</b> a tu perro (sentarse, dar la pata, hacerse el muerto, voltereta hacia atrás…). Cada truco se desbloquea en un nivel. Pulsa cuando la marca esté en el centro; con más afinidad y con chuches aprende antes. Cuando lo sepa, pídeselo cuando quieras.</li>
         <li data-i18n-html><b>Monedas 🪙</b>: se ganan en los minijuegos, entrenando, caminando (1 por cada 100 pasos), subiendo de nivel y con la visita diaria.</li>
@@ -265,6 +276,7 @@
         <li data-i18n-html><b>Amigos 🐾</b>: crea una quedada y pásale el código a un amigo (cada uno en su móvil, con internet). Su perro aparecerá en tu jardín: podéis acariciaros los perros y <b>jugar juntos</b> a por la pelota.</li>
         <li data-i18n-html><b>Cachorros 💕</b>: si los dos perros son <b>adultos</b>, uno <b>macho</b> y otro <b>hembra</b>, sanos, despiertos y con afinidad 40 o más, pueden tener cachorros (una vez al día). Cada cachorro sale de la raza del <b>papá</b> o de la <b>mamá</b>. Se eligen por turnos: <b>primero el dueño de la mamá</b> y luego el del papá, y cada uno se lleva el suyo a su <b>familia</b>; desde el menú ⚙️ puedes elegir a quién cuidar.</li>
         <li data-i18n-html><b>Fotos 📷</b>: pulsa la cámara de la pantalla para sacar una foto de tu perro en casa, jugando o en el parque con tus amigos. Las verás en el <b>álbum</b> 🖼️.</li>
+        <li data-i18n-html><b>Avisos 🔔</b>: en la app de Android, tu perro te avisa en el móvil si tiene hambre, está enfermo, triste o piensa en irse. De 22:00 a 8:00 no molesta. Se activan y desactivan en el menú ⚙️.</li>
         <li data-i18n-html>Fases de vida: <b>cachorro → joven</b> (nivel 5) <b>→ adulto</b> (nivel 12) <b>→ abuelito</b> (nivel 25).</li>
       </ul>
       <button id="btnCloseHelp" class="primary">Entendido</button>
@@ -280,5 +292,6 @@
   <script src="game.js"></script>
   <script src="social.js"></script>
   <script src="album.js"></script>
+  <script src="notify.js"></script>
 </body>
 </html>

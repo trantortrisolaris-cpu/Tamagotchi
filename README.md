@@ -29,9 +29,18 @@ Un perro nuevo no te conoce. La afinidad sube dándole de comer (más con la com
 jugando, paseando, bañándolo, curándolo y acariciándolo. Por debajo de 40 **no siempre obedece**: puede
 negarse a bañarse, a dormir, a pasear o a entrenar, y en los minijuegos se distrae más.
 
-Si pasa hambre, se aburre, está sucio o no lo visitas en más de 10 horas, la afinidad baja. Si llega a 0
-(o su salud a 0) **se va**, y entre **12 y 24 horas después** llega otro perro de otra raza. Las monedas y
+Si pasa hambre, se aburre, está sucio o no lo visitas en más de 10 horas, la afinidad y la salud bajan **poco a
+poco** (de noche, la mitad de rápido). Tras **4 o 5 días sin ningún cuidado** la afinidad o la salud llegan a 0 y
+**se va**; nunca antes de 4 días desde el último cuidado (abrir la app sin atenderlo no cuenta). Entre **12 y 24 horas después** llega otro perro de otra raza. Las monedas y
 los objetos de la tienda se conservan.
+
+## Avisos en el móvil 🔔
+En la app de Android, el perro avisa con una notificación si tiene hambre, está enfermo, triste, sucio o débil, y
+cuando piensa en irse, aunque la app esté cerrada. La app pregunta la primera vez y se cambia en **⚙️ → Avisos en
+el móvil**. No hay avisos entre las 22:00 y las 8:00 (hora del móvil), y los que coinciden se agrupan.
+
+No hace falta servidor: al salir de la app, `www/notify.js` simula los próximos días y deja programadas las
+notificaciones; al volver a abrirla se cancelan. En el navegador no hay avisos.
 
 ## Limpiar 🧽
 El botón **Limpiar** abre dos opciones: **bañar al perro** (higiene al 100 %, con barreño y espuma) o
@@ -151,11 +160,12 @@ www/i18n.js        idiomas: tx(), diccionario (es → en/fr/it/pt/de) y menú de
 www/minigames.js   minijuegos y desbloqueos
 www/tricks.js      trucos: entrenamiento, desbloqueo por nivel y animaciones
 www/game.js        lógica, afinidad, simulación, sueño, limpieza, podómetro, tienda e interfaz
+www/notify.js      avisos en el móvil: previsión y notificaciones locales
 www/social.js      multijugador: cliente MQTT, quedadas, ¡A por la pelota!, cachorros y familia
 ```
 
 `native/android/` contiene lo que el workflow añade al proyecto Android generado: el plugin
-`StepCounterPlugin.java` y los iconos de la app (`res/mipmap-*`).
+`StepCounterPlugin.java`, los iconos de la app (`res/mipmap-*`) y el de las notificaciones (`res/drawable`).
 
 Los mestizos tienen id `mix~FORMA~COLOR` (`ensureBreed` en `www/dogs.js` los construye al vuelo).
 Para añadir una raza, crea una entrada en `BREEDS` (`www/dogs.js`) combinando orejas

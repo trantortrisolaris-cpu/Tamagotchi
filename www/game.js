@@ -11,6 +11,8 @@ const MAX_OFFLINE_MIN = 10 * 24 * 60;
 const GROW_LEVEL = { 2: 5, 3: 12, 4: 25 };
 const STEP_GOAL = 3000;
 const LONELY_AFTER_H = 10;
+// pase lo que pase, no se va hasta llevar estos días sin que le hagas ningún caso
+const LEAVE_AFTER_MS = 4 * 24 * 3600e3;
 
 /* ---------------- Estado ---------------- */
 let S = null;
@@ -34,7 +36,8 @@ const randomSex = () => Math.random() < 0.5 ? 'm' : 'f';
 function dogFields(species, name, sex) {
   const now = Date.now();
   return {
-    species, name: name || '', sex: sex || randomSex(), stage: 0, hatch: 0, born: now, lastUpdate: now, lastSeen: now,
+    species, name: name || '', sex: sex || randomSex(), stage: 0, hatch: 0, born: now, lastUpdate: now, lastSeen: now, lastCare: now,
+    rng: Math.floor(Math.random() * 2 ** 32), poopAt: 0, sickAt: 0,
     sleepWhy: '', awakeUntil: 0, lastLitter: 0, tricks: {}, trickT: {},
     hunger: 80, happy: 80, energy: 90, hygiene: 100, health: 100, fitness: 70, affinity: 25,
     level: 1, xp: 0, poops: 0, digest: 0, petAff: 0, petDay: '',
@@ -60,6 +63,7 @@ function load() {
       const s = Object.assign(newOwner(), d);
       if (s.species && !ensureBreed(s.species)) s.species = null;
       if (s.species && !s.sex) s.sex = randomSex();
+      if (!s.lastCare) s.lastCare = s.lastSeen || Date.now();
       s.family = (s.family || []).filter(f => ensureBreed(f.species));
       s.tricks = s.tricks || {}; s.trickT = s.trickT || {}; s.unlocked = s.unlocked || {};
       for (const h of s.history) ensureBreed(h.species);
@@ -70,7 +74,7 @@ function load() {
     // migración desde la versión anterior
     const o = JSON.parse(localStorage.getItem(OLD_SAVE_KEY));
     if (o && o.v === 1 && BREEDS[o.species]) {
-      const s = Object.assign(newOwner(), dogFields(o.species, o.name), o, { v: 2, affinity: 50, lastSeen: Date.now() });
+      const s = Object.assign(newOwner(), dogFields(o.species, o.name), o, { v: 2, affinity: 50, lastSeen: Date.now(), lastCare: Date.now() });
       if (o.alive === false) toAway(s, 'health');
       delete s.alive;
       localStorage.removeItem(OLD_SAVE_KEY);
@@ -96,6 +100,7 @@ const AFF_LEVELS = [[80, 'Inseparable'], [60, 'Compañero'], [40, 'Amigo'], [20,
 const affLabel = a => AFF_LEVELS.find(([min]) => a >= min)[1];
 function addAffinity(n) {
   if (!hasDog()) return;
+  S.lastCare = Date.now(); // solo la llaman los cuidados del jugador
   S.affinity = clamp(S.affinity + n);
 }
 // probabilidad de que obedezca: total a partir de 40 de afinidad
@@ -114,7 +119,7 @@ function wxEffects() {
   const warm = coat && coat.warm, rainproof = coat && coat.rain;
   const e = { happy: 1, hygiene: 1, energy: 1, sick: 0, aff: 0 };
   const t = WX.temp, k = WX.kind;
-  if (t < 8 && !warm) { e.happy *= 1.35; e.sick += 1; if (t < 4) e.aff -= 0.004; }
+  if (t < 8 && !warm) { e.happy *= 1.35; e.sick += 1; if (t < 4) e.aff -= 0.001; }
   if ((k === 'rain' || k === 'storm' || k === 'drizzle') && !rainproof && !S.sleeping) e.hygiene *= k === 'drizzle' ? 1.3 : 1.7;
   if (k === 'storm') e.happy *= 1.3;
   if (k === 'snow') e.happy *= 0.8;
@@ -136,6 +141,25 @@ function nightAt(ts) { const h = madrid(ts).h; return h < 7 || h >= 22; }
 // no se duerme en mitad de un minijuego, un entrenamiento o un paseo
 const busyNow = () => !!((typeof MG !== 'undefined' && MG) || T.running || (S && S.walk));
 const together = () => typeof FR !== 'undefined' && FR.state === 'on' && FR.peers.size > 0;
+
+// Azar de la partida (mulberry32): la semilla se guarda, así la previsión de los avisos
+// (notify.js) y lo que pasa de verdad con la app cerrada coinciden.
+function rnd() {
+  S.rng = ((S.rng || 1) + 0x6D2B79F5) >>> 0;
+  let t = S.rng;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+// suceso al azar que ocurre de media cada `mean` minutos, sin depender del tamaño del paso:
+// S[key] es la cuenta atrás (0 = sin sortear)
+function chance(key, m, mean) {
+  if (!(S[key] > 0)) S[key] = -Math.log(1 - rnd()) + 1e-9;
+  S[key] -= m / mean;
+  if (S[key] > 0) return false;
+  S[key] = 0;
+  return true;
+}
 
 function stepSim(m, ts, seenAt, live) {
   if (!hasDog() || S.stage === 0) return;
@@ -168,29 +192,35 @@ function stepSim(m, ts, seenAt, live) {
   if (S.poops >= 2) S.happy -= 0.1 * m;
   if (S.fitness < 20) S.happy -= 0.05 * m;
 
-  if (S.digest > 0 && !S.sleeping && Math.random() < m / 45) { S.digest--; S.poops = Math.min(4, S.poops + 1); }
-  if (!S.sick && (S.poops >= 3 || S.hygiene < 20 || S.hunger < 10 || S.fitness < 8 || wx.sick) && Math.random() < m / (wx.sick && S.poops < 3 && S.hygiene >= 20 ? 600 : 90)) S.sick = true;
+  if (S.digest > 0 && !S.sleeping && chance('poopAt', m, 45)) { S.digest--; S.poops = Math.min(4, S.poops + 1); }
+  if (!S.sick && (S.poops >= 3 || S.hygiene < 20 || S.hunger < 10 || S.fitness < 8 || wx.sick) && chance('sickAt', m, wx.sick && S.poops < 3 && S.hygiene >= 20 ? 600 : 90)) S.sick = true;
   normalize();
+
+  // El descuido se nota poco a poco, en días y no en horas; de noche, la mitad.
+  const slow = night ? 0.5 : 1;
 
   // salud
   let dh = 0;
-  if (S.hunger <= 0) dh -= 0.12;
-  if (S.happy <= 0) dh -= 0.05;
-  if (S.hygiene <= 0) dh -= 0.05;
-  if (S.sick) dh -= 0.06;
+  if (S.hunger <= 0) dh -= 0.008 * slow;
+  if (S.happy <= 0) dh -= 0.003 * slow;
+  if (S.hygiene <= 0) dh -= 0.003 * slow;
+  if (S.sick) dh -= 0.004 * slow;
   if (dh === 0 && S.hunger > 40 && S.happy > 40 && S.hygiene > 30 && S.fitness >= 20) dh = S.fitness > 70 ? 0.4 : 0.3;
   S.health = clamp(S.health + dh * m);
 
   // afinidad: se pierde si lo descuidas o no lo visitas
-  let da = wx.aff;
-  if (S.hunger < 20) da -= 0.015;
-  if (S.happy < 20) da -= 0.015;
-  if (S.hygiene < 15) da -= 0.008;
-  if (S.sick) da -= 0.01;
-  if (!live && ts - seenAt > LONELY_AFTER_H * 3600e3) da -= 0.02;
+  let da = wx.aff * slow;
+  if (S.hunger < 20) da -= 0.004 * slow;
+  if (S.happy < 20) da -= 0.004 * slow;
+  if (S.hygiene < 15) da -= 0.002 * slow;
+  if (S.sick) da -= 0.002 * slow;
+  if ((!live || document.hidden) && ts - seenAt > LONELY_AFTER_H * 3600e3) da -= 0.009 * slow;
   if (da === 0 && !S.sleeping && S.hunger > 60 && S.happy > 60 && S.hygiene > 50) da = 0.002;
   S.affinity = clamp(S.affinity + da * m);
 }
+
+// se va si ha perdido toda la afinidad o la salud, pero nunca antes de LEAVE_AFTER_MS sin cuidados
+const wantsToLeave = ts => (S.affinity <= 0 || S.health <= 0) && ts - (S.lastCare || S.lastSeen || 0) >= LEAVE_AFTER_MS;
 
 function simulate(mins, endTs, live) {
   let ts = endTs - mins * 60000;
@@ -199,7 +229,7 @@ function simulate(mins, endTs, live) {
     const st = Math.min(1, mins);
     ts += st * 60000;
     stepSim(st, ts, seenAt, live);
-    if (S.affinity <= 0 || S.health <= 0) { toAway(S, S.health <= 0 ? 'health' : 'affinity', ts); break; }
+    if (wantsToLeave(ts)) { toAway(S, S.health <= 0 ? 'health' : 'affinity', ts); break; }
     mins -= st;
   }
   if (hasDog()) checkLevel(true);
@@ -267,7 +297,7 @@ function dailyVisit(now) {
   const coins = 10 + Math.min(5, S.streak - 1) * 2;
   S.coins += coins;
   S.lastVisitDay = key; S.lastVisitTs = now;
-  if (hasDog() && S.stage > 0) addAffinity(1.5);
+  if (hasDog() && S.stage > 0) S.affinity = clamp(S.affinity + 1.5); // abrir la app no cuenta como cuidarlo
   if (S.owned.huerto) { S.inv.zanahoria = (S.inv.zanahoria || 0) + 1; setTimeout(() => toast(tx('🥕 ¡El huerto te da una zanahoria!')), 8000); }
   setTimeout(() => toast('🎁 ' + tx('Visita diaria: +{n} 🪙', { n: coins }) + (S.streak > 1 ? ' ' + tx('(racha de {n} días)', { n: S.streak }) : ''), 3000), 4500);
 }
@@ -352,7 +382,7 @@ function scoop() {
   const n = S.poops;
   for (let i = 0; i < n; i++) { const [x, y] = POOP_SLOTS[i]; for (let k = 0; k < 4; k++) A.particles.push({ type: 'star', x: x + Math.random() * 16 - 8, y: y - 8, vx: Math.random() * 30 - 15, vy: -30 - Math.random() * 20, life: 0.9 }); }
   A.scoop = { t0: performance.now(), slots: POOP_SLOTS.slice(0, n) };
-  S.poops = 0; S.happy = clamp(S.happy + 3); addXP(2);
+  S.poops = 0; S.happy = clamp(S.happy + 3); S.lastCare = Date.now(); addXP(2);
   sfx('clean');
   toast(n === 1 ? tx('¡Caca recogida!') + ' 🧹' : tx('¡{n} cacas recogidas!', { n }) + ' 🧹');
   showPanel('actions'); updateUI();
@@ -431,7 +461,7 @@ function addSteps(n) {
   S.hunger = clamp(S.hunger - 0.01 * n);
   S.energy = clamp(S.energy - 0.006 * n);
   S.happy = clamp(S.happy + 0.01 * n);
-  S.affinity = clamp(S.affinity + 0.005 * n);
+  S.affinity = clamp(S.affinity + 0.005 * n); S.lastCare = Date.now();
   S.xp += 0.05 * n;
   S.stepCoin += n;
   while (S.stepCoin >= 100) { S.stepCoin -= 100; S.coins++; }
@@ -1031,7 +1061,7 @@ function promoteFamily(i) {
     if (S.walk) { toast(tx('Termina antes el paseo.')); S.family.splice(i, 0, d); return; }
     S.family.push(dogData());
   }
-  Object.assign(S, d, { away: null, lastUpdate: Date.now(), lastSeen: Date.now() });
+  Object.assign(S, d, { away: null, lastUpdate: Date.now(), lastSeen: Date.now(), lastCare: Date.now() });
   if (typeof famReset === 'function') famReset();
   Object.assign(A, { x: 160, targetX: 160, particles: [], scoop: null, bathUntil: 0 });
   burst('heart', 5); happyFor(2000);
@@ -1214,7 +1244,7 @@ function bind() {
         A.petCount++;
         if (S.petDay !== todayKey()) { S.petDay = todayKey(); S.petAff = 0; }
         if (A.petCount % 3 === 0) {
-          S.happy = clamp(S.happy + 2);
+          S.happy = clamp(S.happy + 2); S.lastCare = Date.now();
           if (S.petAff < 4) { S.petAff += 0.3; addAffinity(0.3); }
           updateUI();
         }

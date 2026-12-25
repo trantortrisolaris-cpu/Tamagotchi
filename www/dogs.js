@@ -450,7 +450,13 @@ function drawHead(id, stage, hx, hy, R, o) {
 }
 
 /* ---------- Perro completo ---------- */
-const STAGE_R = [28, 28, 33, 39, 38];
+// Al crecer aumenta algo de tamaño, sin llenar la escena: el adulto es ~1/4 más alto que el cachorro.
+const STAGE_R = [28, 28, 30, 32, 31.5];
+const STAGE_BW = [0.8, 0.8, 0.86, 0.94, 0.94], STAGE_BH = [0.72, 0.72, 0.78, 0.86, 0.85];
+// radio de la cabeza (unidad de medida del dibujo); la raza influye menos en los cachorros
+function dogR(id, stage) {
+  return STAGE_R[stage] * (1 + ((ensureBreed(id).size || 1) - 1) * (stage <= 1 ? 0.4 : 0.75));
+}
 const BODY = { normal: [1, 1, 1], long: [1.3, 0.82, 0.6], slim: [0.85, 1.08, 1.2], stocky: [1.2, 0.92, 0.8] };
 
 function bodyPts(x, bodyCy, bw, bh, baseY, R) {
@@ -475,8 +481,7 @@ function drawLeg(P, lx, top, bot, R, paws) {
 
 function drawDog(id, stage, x, baseY, o) {
   const P = ensureBreed(id);
-  const size = stage <= 1 ? 1 + ((P.size || 1) - 1) * 0.4 : (P.size || 1);
-  const R = STAGE_R[stage] * size;
+  const R = dogR(id, stage);
   const t = o.t, f = o.facing || 0;
   const side = f === 0 ? 1 : -f;
   const [kw, kh, kl] = BODY[P.body || 'normal'];
@@ -487,7 +492,7 @@ function drawDog(id, stage, x, baseY, o) {
   else bob = Math.sin(t * 2.4) * R * 0.025;
 
   const lying = !!o.lying, sit = lying ? 0 : (o.sit || 0);
-  const bw = R * [0.8, 0.8, 0.9, 1.02, 1.02][stage] * kw * (lying ? 1.12 : 1 + 0.1 * sit), bh = R * [0.72, 0.72, 0.8, 0.92, 0.9][stage] * kh * (lying ? 0.62 : 1 - 0.14 * sit);
+  const bw = R * STAGE_BW[stage] * kw * (lying ? 1.12 : 1 + 0.1 * sit), bh = R * STAGE_BH[stage] * kh * (lying ? 0.62 : 1 - 0.14 * sit);
   const leg = lying ? 0 : R * 0.16 * kl * (1 - 0.9 * sit);
   const bodyCy = baseY - leg - bh * 0.85 + bob * 0.4;
   const hx = x + f * R * 0.08, hy = lying ? baseY - R * 0.78 + bob : bodyCy - bh * 0.62 - R * 0.62 + bob + (stage === 4 ? R * 0.06 : 0);

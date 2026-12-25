@@ -105,11 +105,6 @@ function playTrick(id, speed = 1) {
 }
 
 /* ---------------- Animaciones ---------------- */
-function dogR(sp, stage) {
-  const P = ensureBreed(sp);
-  const size = stage <= 1 ? 1 + ((P.size || 1) - 1) * 0.4 : (P.size || 1);
-  return STAGE_R[stage] * size;
-}
 const easeIO = k => { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k); };
 function speechBubble(x, y, txt) {
   g.font = 'bold 11px "Trebuchet MS", Verdana, sans-serif'; g.textAlign = 'center';

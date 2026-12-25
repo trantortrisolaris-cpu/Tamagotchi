@@ -1,5 +1,11 @@
 {
   "appId": "com.huellitas.app",
   "appName": "Pupkin",
-  "webDir": "www"
+  "webDir": "www",
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_pupkin",
+      "iconColor": "#C0283E"
+    }
+  }
 }
