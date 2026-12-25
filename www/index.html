@@ -209,6 +209,7 @@
     <div class="card">
       <h2>Menú</h2>
       <div id="menuInfo"></div>
+      <button id="btnTrophies">🏆 Logros</button>
       <button id="btnAlbum">🖼️ Álbum de fotos</button>
       <button id="btnHelp">Cómo jugar</button>
       <button id="btnNotif" class="hidden"></button>
@@ -236,6 +237,18 @@
         <button id="photoNext" aria-label="Siguiente">▶</button>
       </div>
       <button id="photoClose" class="primary">Volver al álbum</button>
+    </div>
+  </div>
+
+  <!-- Logros -->
+  <div id="achPop" aria-live="polite"><span class="ic"></span><span class="txt"><b></b><small></small></span></div>
+  <div class="overlay hidden" id="trophies">
+    <div class="card album">
+      <h2>🏆 Logros</h2>
+      <p id="trophyInfo"></p>
+      <div id="trophyList"></div>
+      <button id="btnHint"></button>
+      <button id="btnCloseTrophies" class="primary">Cerrar</button>
     </div>
   </div>
 
@@ -277,6 +290,7 @@
         <li data-i18n-html><b>Cachorros 💕</b>: si los dos perros son <b>adultos</b>, uno <b>macho</b> y otro <b>hembra</b>, sanos, despiertos y con afinidad 40 o más, pueden tener cachorros (una vez al día). Cada cachorro sale de la raza del <b>papá</b> o de la <b>mamá</b>. Se eligen por turnos: <b>primero el dueño de la mamá</b> y luego el del papá, y cada uno se lleva el suyo a su <b>familia</b>; desde el menú ⚙️ puedes elegir a quién cuidar.</li>
         <li data-i18n-html><b>Fotos 📷</b>: pulsa la cámara de la pantalla para sacar una foto de tu perro en casa, jugando o en el parque con tus amigos. Las verás en el <b>álbum</b> 🖼️.</li>
         <li data-i18n-html><b>Avisos 🔔</b>: en la app de Android, tu perro te avisa en el móvil si tiene hambre, está enfermo, triste o piensa en irse. De 22:00 a 8:00 no molesta. Se activan y desactivan en el menú ⚙️.</li>
+        <li data-i18n-html><b>Logros 🏆</b>: hay muchos y son <b>secretos</b>. Se descubren jugando y cuidando a tu perro, dan monedas y algunos regalan ropa que no se vende. En el menú ⚙️ ves los que tienes y puedes comprar pistas.</li>
         <li data-i18n-html>Fases de vida: <b>cachorro → joven</b> (nivel 5) <b>→ adulto</b> (nivel 12) <b>→ abuelito</b> (nivel 25).</li>
       </ul>
       <button id="btnCloseHelp" class="primary">Entendido</button>
@@ -292,6 +306,7 @@
   <script src="game.js"></script>
   <script src="social.js"></script>
   <script src="album.js"></script>
+  <script src="achievements.js"></script>
   <script src="notify.js"></script>
 </body>
 </html>

@@ -758,7 +758,7 @@ function adoptPup() {
   if (!name || i === undefined) return;
   const x = LIT.pups[i];
   const pup = Object.assign(dogFields(x.sp, name, x.sx), { stage: 1, hatch: 1, affinity: 50 });
-  S.family.push(pup);
+  S.family.push(pup); bump('litters');
   LIT = null;
   $('#litter').classList.add('hidden');
   save(); updateUI();

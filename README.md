@@ -42,6 +42,15 @@ el móvil**. No hay avisos entre las 22:00 y las 8:00 (hora del móvil), y los q
 No hace falta servidor: al salir de la app, `www/notify.js` simula los próximos días y deja programadas las
 notificaciones; al volver a abrirla se cancelan. En el navegador no hay avisos.
 
+## Logros secretos 🏆
+Hay 49 logros ocultos (**⚙️ → Logros**): caricias, pasos en un día y en total, rachas de cuidados de 7 días a un año,
+comidas, trucos, compras, fotos y unos cuantos momentos especiales. Dan monedas y tres regalan ropa que no se vende.
+Los que faltan salen como «Logro secreto»; una **pista** (100 🪙) descubre qué pide uno al azar.
+
+La **racha** cuenta los días seguidos (hora de Madrid) en que cuidas al perro; abrir la app sin atenderlo no suma.
+Los contadores son del jugador: se conservan aunque cambies de perro. Se definen en `ACHIEVEMENTS`
+(`www/achievements.js`); los contadores se suman con `bump()` y se guardan en `S.stats`.
+
 ## Limpiar 🧽
 El botón **Limpiar** abre dos opciones: **bañar al perro** (higiene al 100 %, con barreño y espuma) o
 **recoger las cacas** del jardín (el botón muestra cuántas hay; si se acumulan se ensucia antes y enferma).
@@ -116,6 +125,9 @@ diario de pasos, al subir de nivel y con la visita diaria (con racha).
   gafas de sol y de corazón, flores, lazo, gorro de fiesta, chistera, sombrero de brujo, cuernecitos, aureola y corona.
 - **Juguetes**: pelota, frisbi (vale doble en *¡Al vuelo!*), cuerda, patito, hueso de goma, palo, calcetín viejo
   (+afinidad), pelota de pinchos, juguete rellenable (el hambre baja más lento) y ovejita de peluche (duerme mejor).
+- **Lujo** (en dorado, de 400 a 10 000 🪙, con confirmación al comprar): sombrero pirata, collar de diamantes, esmoquin,
+  armadura, casco de astronauta, alas, corona imperial, balón de oro (+15 % de monedas en minijuegos), cama real,
+  robot limpiador, arcoíris, estatua dorada (+15 monedas al día), globo y castillo.
 - **Hogar**: cama mullida, comedero automático, caseta de lujo, piscina hinchable y decoración que se ve en el
   jardín y lo alegra: banderines, farolillos (brillan de noche), gnomo, calabazas con velas, fuente de piedra (menos
   cansancio con calor), huerto (una zanahoria al día) y círculo de velas.
@@ -160,6 +172,7 @@ www/i18n.js        idiomas: tx(), diccionario (es → en/fr/it/pt/de) y menú de
 www/minigames.js   minijuegos y desbloqueos
 www/tricks.js      trucos: entrenamiento, desbloqueo por nivel y animaciones
 www/game.js        lógica, afinidad, simulación, sueño, limpieza, podómetro, tienda e interfaz
+www/achievements.js logros secretos y pistas
 www/notify.js      avisos en el móvil: previsión y notificaciones locales
 www/social.js      multijugador: cliente MQTT, quedadas, ¡A por la pelota!, cachorros y familia
 ```

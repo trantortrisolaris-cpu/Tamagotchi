@@ -35,7 +35,7 @@ function tryGame(id) {
   if (!lock.buy) { toast(tx('Bloqueado: {why}.', { why: lock.why })); sfx('no'); return; }
   if (S.coins < gm.price) { toast(tx('Necesitas {n} 🪙 para desbloquear «{g}».', { n: gm.price, g: tx(gm.name) })); sfx('no'); return; }
   if (!confirm(tx('¿Desbloquear «{g}» por {n} monedas?', { g: tx(gm.name), n: gm.price }))) return;
-  S.coins -= gm.price; S.unlocked = S.unlocked || {}; S.unlocked[id] = true;
+  S.coins -= gm.price; bump('spent', gm.price); S.unlocked = S.unlocked || {}; S.unlocked[id] = true;
   sfx('coin'); toast(tx('¡Nuevo juego desbloqueado: {g}!', { g: tx(gm.name) }));
   save(); renderGames(); updateUI();
 }
@@ -82,7 +82,7 @@ function setMgButtons(list) {
 function finishMinigame(r, msg) {
   MG = null;
   setMgButtons(null);
-  const coins = Math.max(0, Math.round(r.coins || 0));
+  const coins = Math.max(0, Math.round((r.coins || 0) * (S.owned.balon_oro ? 1.15 : 1)));
   S.coins += coins;
   S.happy += r.happy || 0; S.energy -= r.energy || 0; S.hunger -= r.hunger || 0; S.fitness += r.fitness || 0;
   S.hygiene -= r.dirt || 0;

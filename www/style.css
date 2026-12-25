@@ -391,3 +391,27 @@ header { display: flex; justify-content: space-between; align-items: center; }
 #photoView button:disabled { opacity: .35; }
 #photoView button.danger { background: #e6c2b8; color: var(--red-d); }
 #photoView button.primary { background: var(--red); color: var(--bone); min-width: 200px; text-transform: uppercase; }
+
+/* --- logros y artículos de lujo --- */
+.shop-item.lux { background: linear-gradient(120deg, #fff3cf, #f3d588); border-color: #8a5a10; }
+#trophyList { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; max-height: 50vh; padding: 2px; text-align: left; }
+#trophyInfo { font-size: .85rem; }
+.trophy { display: flex; align-items: center; gap: 8px; background: linear-gradient(120deg, #fff3cf, #f3d588); border: 3px solid var(--ink); border-radius: 12px; padding: 6px 8px; }
+.trophy.locked { background: #d9ccb6; }
+.trophy.locked .ic { filter: grayscale(1); opacity: .6; }
+.trophy .ic { font-size: 1.5rem; width: 34px; text-align: center; flex: none; }
+.trophy .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.trophy b { font-size: .88rem; }
+.trophy small { font-size: .74rem; opacity: .85; }
+.trophy .rw { font-size: .76rem; font-weight: 800; white-space: nowrap; }
+#btnHint:disabled { opacity: .5; }
+#achPop {
+  position: fixed; left: 50%; top: calc(10px + env(safe-area-inset-top)); z-index: 30; width: min(92vw, 380px);
+  display: flex; align-items: center; gap: 10px; padding: 10px 14px; pointer-events: none;
+  background: linear-gradient(120deg, #fff3cf, #f0c75e); color: var(--ink); border: 4px solid var(--ink); border-radius: 16px; box-shadow: 0 6px 0 var(--ink-2);
+  transform: translate(-50%, -160%); visibility: hidden; transition: transform .45s cubic-bezier(.2, 1.4, .4, 1), visibility 0s .45s;
+}
+#achPop.show { transform: translate(-50%, 0); visibility: visible; transition: transform .45s cubic-bezier(.2, 1.4, .4, 1); }
+#achPop .ic { font-size: 2rem; }
+#achPop .txt { display: flex; flex-direction: column; }
+#achPop small { font-size: .78rem; }

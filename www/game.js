@@ -29,6 +29,7 @@ function newOwner() {
   return {
     v: 2, coins: 60, owned: { pelota: true }, equip: { collar: null, coat: null, head: null }, inv: { galletas: 3 },
     history: [], away: null, lastVisitDay: '', lastVisitTs: 0, streak: 0, stepCoin: 0, family: [], unlocked: {}, games: 0,
+    stats: {}, ach: {}, hints: {}, // contadores y logros del jugador: no se pierden aunque cambie el perro
   };
 }
 const FAMILY_MAX = 4;
@@ -65,6 +66,7 @@ function load() {
       if (s.species && !s.sex) s.sex = randomSex();
       if (!s.lastCare) s.lastCare = s.lastSeen || Date.now();
       s.family = (s.family || []).filter(f => ensureBreed(f.species));
+      seedStats(s);
       s.tricks = s.tricks || {}; s.trickT = s.trickT || {}; s.unlocked = s.unlocked || {};
       for (const h of s.history) ensureBreed(h.species);
       if (s.away && s.away.species) ensureBreed(s.away.species);
@@ -83,6 +85,25 @@ function load() {
   } catch (e) { /* partida corrupta: se empieza de nuevo */ }
   return null;
 }
+/* --- Contadores para los logros (achievements.js) --- */
+const bump = (k, n = 1) => { S.stats[k] = (S.stats[k] || 0) + n; };
+// número de día (de Madrid) para contar rachas
+const dayNum = (ts = Date.now()) => { const m = madrid(ts); return Math.round(Date.UTC(m.y, m.mo - 1, m.d) / 864e5); };
+// partidas anteriores a los logros: se aprovecha lo que ya estaba guardado
+function seedStats(s) {
+  if (s.stats.seeded) return;
+  Object.assign(s.stats, { seeded: 1, steps: s.stepsTotal || 0, bestDay: s.stepsToday || 0 });
+  if (s.streak && s.lastVisitTs) Object.assign(s.stats, { streak: s.streak, careDay: dayNum(s.lastVisitTs) });
+}
+// el jugador ha cuidado a su perro: cuenta para que no se vaya y para la racha de días
+function cared() {
+  S.lastCare = Date.now();
+  const d = dayNum(), last = S.stats.careDay || 0;
+  if (d <= last) return;
+  S.stats.streak = d === last + 1 ? (S.stats.streak || 0) + 1 : 1;
+  S.stats.careDay = d;
+}
+const careStreak = () => dayNum() - (S.stats.careDay || 0) <= 1 ? S.stats.streak || 0 : 0;
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
 const stageName = () => breedStageName(S.species, S.stage);
 const displayName = () => S.name || stageName();
@@ -100,7 +121,7 @@ const AFF_LEVELS = [[80, 'Inseparable'], [60, 'Compañero'], [40, 'Amigo'], [20,
 const affLabel = a => AFF_LEVELS.find(([min]) => a >= min)[1];
 function addAffinity(n) {
   if (!hasDog()) return;
-  S.lastCare = Date.now(); // solo la llaman los cuidados del jugador
+  cared(); // solo la llaman los cuidados del jugador
   S.affinity = clamp(S.affinity + n);
 }
 // probabilidad de que obedezca: total a partir de 40 de afinidad
@@ -175,7 +196,7 @@ function stepSim(m, ts, seenAt, live) {
   if (night && !S.sleeping && !S.awakeUntil && !(live && busyNow())) { S.sleeping = true; S.sleepWhy = 'night'; }
   if (S.sleeping) {
     S.hunger -= 0.07 * m * feeder; S.happy -= 0.04 * m; S.hygiene -= 0.05 * m * house; S.fitness -= 0.01 * m;
-    S.energy += (old ? 0.7 : 0.9) * (S.owned.cama ? 1.35 : 1) * (S.owned.peluche ? 1.12 : 1) * m;
+    S.energy += (old ? 0.7 : 0.9) * (S.owned.cama_real ? 1.6 : S.owned.cama ? 1.35 : 1) * (S.owned.peluche ? 1.12 : 1) * m;
     if (S.energy >= 100) S.energy = 100;
     // se despierta por la mañana (si ha descansado) o cuando recupera toda la energía
     if (!night && (S.energy >= 100 || (S.sleepWhy === 'night' && S.energy >= 45))) { S.sleeping = false; S.sleepWhy = ''; }
@@ -191,6 +212,7 @@ function stepSim(m, ts, seenAt, live) {
   }
   if (S.poops >= 2) S.happy -= 0.1 * m;
   if (S.fitness < 20) S.happy -= 0.05 * m;
+  if (S.owned.robot && S.poops >= 2) S.poops = 0; // el robot limpiador no deja que se acumulen
 
   if (S.digest > 0 && !S.sleeping && chance('poopAt', m, 45)) { S.digest--; S.poops = Math.min(4, S.poops + 1); }
   if (!S.sick && (S.poops >= 3 || S.hygiene < 20 || S.hunger < 10 || S.fitness < 8 || wx.sick) && chance('sickAt', m, wx.sick && S.poops < 3 && S.hygiene >= 20 ? 600 : 90)) S.sick = true;
@@ -294,7 +316,7 @@ function dailyVisit(now) {
   if (S.lastVisitDay === key) return;
   const consecutive = S.lastVisitTs && now - S.lastVisitTs < 48 * 3600e3;
   S.streak = consecutive ? S.streak + 1 : 1;
-  const coins = 10 + Math.min(5, S.streak - 1) * 2;
+  const coins = 10 + Math.min(5, S.streak - 1) * 2 + (S.owned.estatua ? 15 : 0);
   S.coins += coins;
   S.lastVisitDay = key; S.lastVisitTs = now;
   if (hasDog() && S.stage > 0) S.affinity = clamp(S.affinity + 1.5); // abrir la app no cuenta como cuidarlo
@@ -355,7 +377,7 @@ function feed(id) {
   S.hygiene += fx.hygiene || 0; S.fitness += fx.fitness || 0; S.energy += fx.energy || 0;
   addAffinity(S.hunger < 60 ? fx.aff : fx.aff * 0.5);
   addXP(fx.xp || 0);
-  S.digest += 1;
+  S.digest += 1; bump('meals');
   normalize();
   A.eating = { kind: id === 'main' ? 'main' : ITEM[id].draw || { galletas: 'treat', pastel: 'cake' }[id] || 'main', t0: performance.now() };
   A.targetX = A.x;
@@ -370,7 +392,7 @@ function bathe() {
   if (S.sleeping) { toast(tx('Está durmiendo. Báñalo cuando se despierte.')); return; }
   if (S.hygiene > 90) { toast(tx('¡Ya está limpio y oliendo bien!')); return; }
   if (!obeys('se deje bañar')) return;
-  S.hygiene = 100; S.happy = clamp(S.happy + 4); addXP(3); addAffinity(0.6);
+  S.hygiene = 100; S.happy = clamp(S.happy + 4); addXP(3); addAffinity(0.6); bump('baths');
   A.bathUntil = performance.now() + 3200; A.targetX = A.x;
   burst('bubble', 16); happyFor(3200); sfx('clean');
   toast(S.poops ? tx('¡Bañado! Pero aún quedan cacas en el jardín…') : tx('¡Bañado y oliendo a limpio!'));
@@ -382,7 +404,7 @@ function scoop() {
   const n = S.poops;
   for (let i = 0; i < n; i++) { const [x, y] = POOP_SLOTS[i]; for (let k = 0; k < 4; k++) A.particles.push({ type: 'star', x: x + Math.random() * 16 - 8, y: y - 8, vx: Math.random() * 30 - 15, vy: -30 - Math.random() * 20, life: 0.9 }); }
   A.scoop = { t0: performance.now(), slots: POOP_SLOTS.slice(0, n) };
-  S.poops = 0; S.happy = clamp(S.happy + 3); S.lastCare = Date.now(); addXP(2);
+  S.poops = 0; S.happy = clamp(S.happy + 3); cared(); bump('poops', n); addXP(2);
   sfx('clean');
   toast(n === 1 ? tx('¡Caca recogida!') + ' 🧹' : tx('¡{n} cacas recogidas!', { n }) + ' 🧹');
   showPanel('actions'); updateUI();
@@ -397,7 +419,7 @@ function medicine() {
     sfx('no'); return;
   }
   S.coins -= MED_PRICE;
-  S.sick = false; S.health = clamp(S.health + 20); addAffinity(1);
+  S.sick = false; S.health = clamp(S.health + 20); addAffinity(1); bump('cures');
   burst('star', 5); sfx('level');
   toast(tx('¡Se siente mucho mejor!') + ` −${MED_PRICE} 🪙`);
   save(); updateUI();
@@ -462,6 +484,9 @@ function addSteps(n) {
   S.energy = clamp(S.energy - 0.006 * n);
   S.happy = clamp(S.happy + 0.01 * n);
   S.affinity = clamp(S.affinity + 0.005 * n); S.lastCare = Date.now();
+  if (S.stepsToday >= 100) cared(); // unos pasos sueltos no cuentan para la racha
+  bump('steps', n); S.stats.bestDay = Math.max(S.stats.bestDay || 0, S.stepsToday);
+  if (['rain', 'storm', 'drizzle'].includes(WX.kind)) bump('rainSteps', n);
   S.xp += 0.05 * n;
   S.stepCoin += n;
   while (S.stepCoin >= 100) { S.stepCoin -= 100; S.coins++; }
@@ -598,6 +623,7 @@ function drawYardItems(t) {
   if (hasDog() && S.hunger > 50) for (const [a, b] of [[-5, -5], [0, -6], [5, -5], [-2, -4.5]]) E(bx + a, by + b, 2.4, 1.6, '#a0612b');
   // juguetes que tiene
   drawDecor(t);
+  drawLuxury(t);
   drawBed(t);
   const spots = { pelota: [88, GROUND + 32], cuerda: [236, GROUND + 36], patito: [258, GROUND + 26], hueso_goma: [118, GROUND + 34], frisbee: [292, GROUND + 32],
     palo: [36, GROUND + 30], calcetin: [204, GROUND + 35], pelota_pinchos: [62, GROUND + 34], kong: [176, GROUND + 36], peluche: [152, GROUND + 9] };
@@ -673,6 +699,53 @@ function drawDecor(t) {
     const ph = (t * 1.2) % 1; E(x, y - 17.5, 10 * ph, 2.5 * ph, null, 0, `rgba(255,255,255,${0.7 * (1 - ph)})`, 0.7);
   }
 }
+/* --- Caprichos de lujo del jardín --- */
+function drawLuxury(t) {
+  const o = S.owned;
+  if (o.arcoiris) [[224, 52, 78], [232, 129, 42], [242, 193, 78], [95, 168, 90], [76, 143, 208], [123, 76, 168]].forEach((c, i) => {
+    const fade = linear(66, 0, 240, 0, [[0, `rgba(${c},0)`], [0.25, `rgba(${c},0.5)`], [0.75, `rgba(${c},0.5)`], [1, `rgba(${c},0)`]]); // los extremos se difuminan
+    path(() => g.arc(153, 170, 122 - i * 4, Math.PI * 1.2, Math.PI * 1.8), null, fade, 4.2);
+  });
+  if (o.castillo) { // castillo en la colina, detrás de la valla
+    const x = 168, y = 172, st = '#b9aec4', sh = '#8f84a0';
+    const tower = (tx0, w, h, roof) => {
+      path(() => g.rect(tx0 - w / 2, y - h, w, h), st, INK, 1.2);
+      g.fillStyle = sh; g.fillRect(tx0 + w * 0.12, y - h + 1, w * 0.32, h - 1);
+      path(() => { g.moveTo(tx0 - w * 0.7, y - h); g.lineTo(tx0, y - h - w * 1.4); g.lineTo(tx0 + w * 0.7, y - h); g.closePath(); }, roof, INK, 1.2);
+      E(tx0, y - h + 7, 1.6, 2.6, '#ffd36a', 0, INK, 0.7);
+    };
+    path(() => g.rect(x - 20, y - 24, 40, 24), st, INK, 1.2);
+    for (let i = 0; i < 5; i++) path(() => g.rect(x - 20 + i * 9, y - 28, 5, 5), st, INK, 0.9);
+    tower(x - 21, 11, 36, '#7c1527'); tower(x + 21, 11, 36, '#7c1527'); tower(x, 14, 46, '#4a2468');
+    path(() => { g.moveTo(x - 5, y); g.lineTo(x - 5, y - 8); g.arc(x, y - 8, 5, Math.PI, 0); g.lineTo(x + 5, y); g.closePath(); }, '#4a2e26', INK, 1);
+    const w = Math.sin(t * 3) * 1.5;
+    line(x, y - 65, x, y - 76, INK, 1.2); path(() => { g.moveTo(x, y - 76); g.lineTo(x + 10, y - 73 + w); g.lineTo(x, y - 70); g.closePath(); }, '#e3b450', INK, 0.8);
+  }
+  if (o.globo) {
+    const x = 160 + Math.sin(t * 0.05) * 110, y = 44 + Math.sin(t * 0.6) * 4;
+    for (const s of [-1, 1]) line(x + s * 9, y + 12, x + s * 4, y + 26, INK, 0.9);
+    E(x, y, 17, 19, '#c0283e', 0, INK, 1.5);
+    E(x, y, 10.5, 19, '#efe3cc', 0, INK, 0.8); E(x, y, 4, 19, '#c0283e', 0, INK, 0.8);
+    path(() => g.rect(x - 5, y + 25, 10, 7), '#8a5a36', INK, 1.1);
+  }
+  if (o.estatua) { // perro dorado sobre un pedestal
+    const x = 222, y = 204;
+    E(x, y + 1, 13, 3, 'rgba(22,14,20,0.25)');
+    path(() => g.rect(x - 11, y - 9, 22, 9), '#9a92a0', INK, 1.2); path(() => g.rect(x - 8.5, y - 13, 17, 4), '#b9b2c0', INK, 1);
+    E(x, y - 20, 6, 7.5, '#e3b450', 0, INK, 1.2); E(x, y - 30, 6, 5.5, '#e3b450', 0, INK, 1.2);
+    for (const s of [-1, 1]) { E(x + s * 6, y - 29, 2, 4.2, '#b98a24', s * 0.3, INK, 0.9); E(x + s * 3, y - 14, 2.2, 1.6, '#e3b450', 0, INK, 0.8); E(x + s * 2.2, y - 31, 0.8, 0.8, INK); }
+    E(x, y - 28, 1.2, 0.9, INK);
+    const k = Math.max(0, Math.sin(t * 1.7)); if (k > 0.6) { g.globalAlpha = (k - 0.6) * 2.4; path(() => starPath6(x + 5, y - 34, 4), null, '#fffbe0', 1.1); g.globalAlpha = 1; }
+  }
+  if (o.balon_oro) { const x = 22, y = GROUND + 33; E(x, y + 5, 7, 2, 'rgba(0,0,0,0.13)'); E(x, y, 6.5, 6.5, radial(x, y, 6.5, '#fff3b0', '#d79a1c'), 0, INK, 1.2); path(() => starPath(x, y, 3.4), '#fff8d8', INK, 0.7); }
+  if (o.robot) { // robot limpiador, patrulla el jardín
+    const x = 160 + Math.sin(t * 0.18) * 90, y = GROUND + 25, d = Math.cos(t * 0.18) > 0 ? 1 : -1;
+    E(x, y + 3, 12, 2.6, 'rgba(0,0,0,0.18)');
+    E(x, y, 11, 4.5, '#5a5566', 0, INK, 1.3); E(x, y - 2.4, 11, 4.2, '#dfe5ee', 0, INK, 1.3);
+    E(x + d * 4, y - 3, 2.6, 1.5, '#26384a', 0, INK, 0.7); E(x + d * 4.6, y - 3.3, 0.8, 0.6, Math.sin(t * 4) > 0 ? '#7df0c0' : '#3f9a78');
+    line(x - d * 4, y - 5, x - d * 5, y - 12, INK, 1.2); E(x - d * 5, y - 13, 1.6, 1.6, '#c0283e', 0, INK, 0.7);
+  }
+}
 // brillos que no se oscurecen de noche (farolillos, calabazas, círculo de velas)
 function drawDecorGlow(lt, t) {
   if (!hasDog() && !(S && S.away)) return;
@@ -690,7 +763,15 @@ function drawDecorGlow(lt, t) {
 // cojín para dormir (cama mullida si la has comprado)
 function drawBed() {
   const x = BED_X, y = GROUND + 8;
-  if (S.owned.cama) {
+  if (S.owned.cama_real) { // cama con cabecero dorado y cojín de terciopelo
+    E(x, y + 2, 44, 9, 'rgba(22,14,20,0.25)');
+    path(() => { g.moveTo(x - 36, y); g.lineTo(x - 36, y - 26); g.quadraticCurveTo(x, y - 50, x + 36, y - 26); g.lineTo(x + 36, y); g.closePath(); }, '#e3b450', INK, 2);
+    path(() => { g.moveTo(x - 29, y); g.lineTo(x - 29, y - 22); g.quadraticCurveTo(x, y - 41, x + 29, y - 22); g.lineTo(x + 29, y); g.closePath(); }, '#7c1527', INK, 1.2);
+    for (const s of [-1, 1]) E(x + s * 36, y - 28, 3.6, 3.6, '#fff0b8', 0, INK, 1.2);
+    E(x, y - 2, 41, 11, '#4a2468', 0, INK, 2);
+    E(x, y - 4, 33, 7, '#7a45a0', 0, INK, 1.4);
+    for (let i = -2; i <= 2; i++) E(x + i * 12, y - 4, 1.5, 1.5, '#e3b450');
+  } else if (S.owned.cama) {
     E(x, y + 2, 40, 9, 'rgba(22,14,20,0.25)');
     E(x, y - 2, 38, 11, '#6a2f4e', 0, INK, 2);
     E(x, y - 4, 30, 7, '#8e4468', 0, INK, 1.4);
@@ -1111,11 +1192,12 @@ function renderShop() {
   const rows = SHOP[shopTab].map(it => {
     let btn;
     if (it.tab === 'food') btn = `<button data-buy="${it.id}" ${S.coins < it.price ? 'disabled' : ''}>🪙 ${it.price}</button><small>${tx('Tienes {n}', { n: S.inv[it.id] || 0 })}</small>`;
+    else if (it.ach && !S.owned[it.id]) btn = '<span class="owned">🔒</span>';
     else if (!S.owned[it.id]) btn = `<button data-buy="${it.id}" ${S.coins < it.price ? 'disabled' : ''}>🪙 ${it.price}</button>`;
     else if (it.slot) btn = S.equip[it.slot] === it.id ? `<button data-unequip="${it.slot}" class="on">${tx('Quitar')}</button>` : `<button data-equip="${it.id}">${tx('Ponérselo')}</button>`;
     else btn = '<span class="owned">✔ ' + tx('Lo tienes') + '</span>';
-    const desc = it.desc || (it.slot === 'collar' ? tx('Collar') : it.slot === 'head' ? tx('Complemento') : '');
-    return `<div class="shop-item"><span class="ic">${it.icon}</span><div class="txt"><b>${it.name}</b><small>${desc}</small></div><div class="buy">${btn}</div></div>`;
+    const desc = it.ach && !S.owned[it.id] ? tx('No se vende: se consigue con un logro secreto.') : it.desc || (it.slot === 'collar' ? tx('Collar') : it.slot === 'head' ? tx('Complemento') : '');
+    return `<div class="shop-item${it.price >= LUXURY || it.ach ? ' lux' : ''}"><span class="ic">${it.icon}</span><div class="txt"><b>${it.name}</b><small>${desc}</small></div><div class="buy">${btn}</div></div>`;
   });
   $('#shopList').innerHTML = rows.join('');
 }
@@ -1126,12 +1208,14 @@ function drawPreview() {
   const k = px / 200;
   const cx = c.getContext('2d'); cx.setTransform(k, 0, 0, k, 0, 0);
   cx.fillStyle = '#f3e3bf'; cx.fillRect(0, 0, 200, 100);
-  withCtx(cx, () => { g.save(); g.translate(100, 97); g.scale(0.72, 0.72); drawDog(S.species, S.stage, 0, 0, { t: 0, facing: 0, mood: 'happy', gear: gearFor() }); g.restore(); });
+  withCtx(cx, () => { g.save(); g.translate(100, 97); g.scale(0.66, 0.66); drawDog(S.species, S.stage, 0, 0, { t: 0, facing: 0, mood: 'happy', gear: gearFor() }); g.restore(); });
 }
 function buy(id) {
   const it = ITEM[id];
   if (S.coins < it.price) { toast(tx('No tienes monedas suficientes.')); sfx('no'); return; }
-  S.coins -= it.price;
+  if (it.ach) return;
+  if (it.price >= LUXURY && !confirm(tx('¿Comprar «{item}» por {n} monedas?', { item: it.name, n: it.price }))) return;
+  S.coins -= it.price; bump('spent', it.price);
   sfx('coin');
   if (it.tab === 'food') { S.inv[id] = (S.inv[id] || 0) + 1; }
   else {
@@ -1241,10 +1325,12 @@ function bind() {
       // has acariciado al perro de tu amigo
     } else if (!S.sleeping && (panel === 'actions' || panel === 'friends')) {
       if (Math.abs(x - A.x) < 45 && y > GROUND - 110) {
-        A.petCount++;
+        A.petCount++; bump('pets');
+        if (madrid().h >= 3 && madrid().h < 5) bump('nightPets');
+        if (WX.kind === 'storm') bump('stormPets');
         if (S.petDay !== todayKey()) { S.petDay = todayKey(); S.petAff = 0; }
         if (A.petCount % 3 === 0) {
-          S.happy = clamp(S.happy + 2); S.lastCare = Date.now();
+          S.happy = clamp(S.happy + 2); cared();
           if (S.petAff < 4) { S.petAff += 0.3; addAffinity(0.3); }
           updateUI();
         }

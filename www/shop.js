@@ -27,6 +27,12 @@ const SHOP = {
       fx: { hunger: 18, happy: 6, aff: 1.5, health: 8, energy: 25, xp: 3 } },
     { id: 'helado', icon: '🍦', name: 'Helado para perros', price: 9, draw: 'ice', desc: 'Sin azúcar. Ideal en verano.',
       fx: { hunger: 10, happy: 18, aff: 2, xp: 2 } },
+    { id: 'tarta_pisos', icon: '🍰', name: 'Tarta de tres pisos', price: 60, draw: 'cake', desc: 'Una fiesta entera. Muchísima felicidad… y migas.',
+      fx: { hunger: 50, happy: 60, aff: 6, health: -5, hygiene: -10, xp: 15 } },
+    { id: 'solomillo', icon: '🥩', name: 'Solomillo de wagyu', price: 90, draw: 'bone', desc: 'Alta cocina canina: quita toda el hambre y enamora.',
+      fx: { hunger: 100, happy: 35, aff: 9, health: 12, energy: 10, xp: 25 } },
+    { id: 'trufa', icon: '🍄', name: 'Trufa blanca', price: 250, draw: 'treat', desc: 'El manjar más raro del mundo. +50 EXP y muchísima afinidad.',
+      fx: { hunger: 20, happy: 50, aff: 20, health: 20, energy: 20, xp: 50 } },
   ],
   wear: [
     { id: 'collar_rojo', slot: 'collar', icon: '🔴', name: 'Collar rojo', price: 25, gear: { kind: 'plain', color: '#e63946' } },
@@ -66,6 +72,18 @@ const SHOP = {
     { id: 'aureola', slot: 'head', icon: '😇', name: 'Aureola', price: 100, gear: { kind: 'halo', color: '#f2c14e' } },
     { id: 'corona', slot: 'head', icon: '👑', name: 'Corona', price: 250, gear: { kind: 'crown', color: '#e3b450' } },
     { id: 'gafas_corazon', slot: 'head', icon: '😍', name: 'Gafas de corazón', price: 55, gear: { kind: 'heartglasses', color: '#e0446a' } },
+    // --- lujo ---
+    { id: 'pirata', slot: 'head', icon: '🏴‍☠️', name: 'Sombrero pirata', price: 400, desc: 'Para buscar tesoros con estilo.', gear: { kind: 'pirate', color: '#1d161c', color2: '#e3b450' } },
+    { id: 'collar_diamantes', slot: 'collar', icon: '💎', name: 'Collar de diamantes', price: 800, desc: 'Brilla más que la luna.', gear: { kind: 'gems', color: '#e8ecf2' } },
+    { id: 'esmoquin', slot: 'coat', icon: '🤵', name: 'Esmoquin', price: 1000, warm: true, desc: 'Elegancia de gala. Abriga.', gear: { kind: 'tux', color: '#1d1a24' } },
+    { id: 'armadura', slot: 'coat', icon: '🛡️', name: 'Armadura de caballero', price: 2000, warm: true, rain: true, desc: 'Protege del frío y de la lluvia.', gear: { kind: 'armor', color: '#a9b4c4' } },
+    { id: 'casco_astro', slot: 'head', icon: '👨‍🚀', name: 'Casco de astronauta', price: 3000, desc: 'Un pequeño paso para un perro…', gear: { kind: 'astro' } },
+    { id: 'alas', slot: 'coat', icon: '🪽', name: 'Alas de ángel', price: 4000, desc: 'Porque es un ángel. (No abrigan.)', gear: { kind: 'wings', color: '#fffdf6', color2: '#dcd6ee' } },
+    { id: 'corona_imperial', slot: 'head', icon: '💠', name: 'Corona imperial', price: 6000, desc: 'Solo para la realeza canina.', gear: { kind: 'crown', color: '#a8e0f0' } },
+    // --- solo se consiguen con logros ---
+    { id: 'medalla', slot: 'collar', icon: '🏅', name: 'Medalla al mejor amigo', price: 0, ach: true, desc: 'Un mes entero cuidándolo a diario.', gear: { kind: 'medal', color: '#c0283e' } },
+    { id: 'laurel', slot: 'head', icon: '🌿', name: 'Corona de laurel', price: 0, ach: true, desc: 'Para quien ha caminado un millón de pasos.', gear: { kind: 'laurel', color: '#5fa85a', color2: '#3f7d3a' } },
+    { id: 'capa_leyenda', slot: 'coat', icon: '🌟', name: 'Capa de leyenda', price: 0, ach: true, warm: true, rain: true, desc: 'Un año entero juntos. Protege de todo.', gear: { kind: 'cape', color: '#d9a52a', color2: '#7c1527', stars: true } },
   ],
   toys: [
     { id: 'pelota', icon: '🎾', name: 'Pelota de tenis', price: 0, desc: 'Su primer juguete.' },
@@ -78,6 +96,7 @@ const SHOP = {
     { id: 'pelota_pinchos', icon: '🟢', name: 'Pelota de pinchos', price: 30, desc: 'Rebota de forma loca. Se aburre menos.' },
     { id: 'kong', icon: '🧸', name: 'Juguete rellenable', price: 45, desc: 'Lo rellenas de premios: el hambre baja un poco más lento.' },
     { id: 'peluche', icon: '🐑', name: 'Ovejita de peluche', price: 70, desc: 'Duerme abrazado a ella: descansa mejor.' },
+    { id: 'balon_oro', icon: '🏆', name: 'Balón de oro', price: 1500, desc: 'Los minijuegos dan un 15 % más de monedas.' },
   ],
   home: [
     { id: 'cama', icon: '🛏️', name: 'Cama mullida', price: 120, desc: 'Recupera energía un 35 % más rápido al dormir.' },
@@ -91,8 +110,15 @@ const SHOP = {
     { id: 'fuente', icon: '⛲', name: 'Fuente de piedra', price: 110, decor: true, desc: 'Agua fresca: con calor se cansa menos.' },
     { id: 'huerto', icon: '🥬', name: 'Huerto', price: 140, decor: true, desc: 'Cada día te regala una zanahoria.' },
     { id: 'altar', icon: '🕯️', name: 'Círculo de velas', price: 75, decor: true, desc: 'Más velas en el jardín. Decoración.' },
+    { id: 'cama_real', icon: '🛌', name: 'Cama real', price: 1200, desc: 'Terciopelo y oro: recupera energía un 60 % más rápido.' },
+    { id: 'robot', icon: '🤖', name: 'Robot limpiador', price: 1800, desc: 'Recoge las cacas solo antes de que se acumulen.' },
+    { id: 'arcoiris', icon: '🌈', name: 'Arcoíris permanente', price: 2200, decor: true, desc: 'Siempre hay uno sobre el jardín. Decoración.' },
+    { id: 'estatua', icon: '🗿', name: 'Estatua dorada', price: 3000, decor: true, desc: 'Da suerte: +15 monedas en cada visita diaria.' },
+    { id: 'globo', icon: '🎈', name: 'Globo aerostático', price: 4500, decor: true, desc: 'Sobrevuela el jardín sin parar. Decoración.' },
+    { id: 'castillo', icon: '🏰', name: 'Castillo', price: 10000, decor: true, desc: 'El sueño de todo perro. La compra definitiva.' },
   ],
 };
+const LUXURY = 400; // desde este precio se destaca y se pide confirmación
 const SHOP_TABS = [['food', 'Comida'], ['wear', 'Ropa'], ['toys', 'Juguetes'], ['home', 'Hogar']];
 for (const tab in SHOP) for (const it of SHOP[tab]) { it.name = tx(it.name); if (it.desc) it.desc = tx(it.desc); }
 const ITEM = {};

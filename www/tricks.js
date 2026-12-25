@@ -90,7 +90,7 @@ function doTrick(id) {
   if (A.trick) return;
   if (!obeys(tx('haga trucos'))) return;
   playTrick(id);
-  S.energy -= 2; S.happy += 4; addAffinity(0.3); addXP(2);
+  S.energy -= 2; S.happy += 4; addAffinity(0.3); addXP(2); bump('tricks');
   S.trickT = S.trickT || {};
   if (Date.now() - (S.trickT[id] || 0) > 30 * 60e3) { S.trickT[id] = Date.now(); S.coins += 2; toast(tx('¡Muy bien, {name}! +2 🪙', { name: displayName() })); }
   else toast(tx('¡Muy bien, {name}!', { name: displayName() }));

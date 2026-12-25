@@ -507,6 +507,11 @@ function drawDog(id, stage, x, baseY, o) {
       if (cape.stars) for (const [a, b] of [[-0.8, 0.5], [0.7, 0.35], [-0.3, 0.75], [0.9, 0.8], [0.15, 0.55]]) path(() => starPath6(x + a * bw, bodyCy + b * bh, R * 0.06), null, '#f2c14e', R * 0.025);
     }, 0.6);
   }
+  const wings = o.gear && o.gear.coat && o.gear.coat.kind === 'wings' ? o.gear.coat : null;
+  if (wings) { // alas por detrás del cuerpo, aletean al moverse
+    const flap = Math.sin(t * (o.moving ? 10 : 2.2)) * R * (o.moving ? 0.16 : 0.06), wy = bodyCy - bh * 0.45;
+    for (const s of [-1, 1]) for (let i = 2; i >= 0; i--) shape([[x + s * bw * 0.5, wy], [x + s * (bw + R * (0.55 - i * 0.12)), wy - R * (0.62 - i * 0.3) - flap], [x + s * (bw + R * (0.85 - i * 0.16)), wy - R * (0.42 - i * 0.34) - flap, 0.6], [x + s * (bw + R * 0.3), wy + R * (0.05 + i * 0.16)]], i ? wings.color2 : wings.color, R, R * 0.045, null, 0.5);
+  }
   drawTail(P, x, baseY, bw, bh, bodyCy, R, side, o.mood, t);
 
   // patas traseras (asoman bajo los cuartos traseros)
@@ -532,7 +537,7 @@ function drawDog(id, stage, x, baseY, o) {
   });
 
   const gear = o.gear || {};
-  if (gear.coat && !cape) drawCoat(gear.coat, x, bodyCy, bw, bh, bpts, R);
+  if (gear.coat && !cape && !wings) drawCoat(gear.coat, x, bodyCy, bw, bh, bpts, R);
 
   // patas delanteras (tumbado: solo asoman las manos)
   if (lying) for (const s of [-1, 1]) shape(blobPts(x + s * R * 0.42, baseY - R * 0.08, R * 0.2, R * 0.12, s + 1, 6), P.paws || (has(P, 'chest') ? '#ffffff' : P.base), R, R * 0.05, null, 0.4);
@@ -579,6 +584,18 @@ function drawCollar(c, P, hx, cy, R, stage) {
     const col = ['#f2c14e', '#e0446a', '#efe3cc', '#5b8fd8', '#e0446a'][i];
     for (let k = 0; k < 5; k++) E(fx + Math.cos(k * TAU / 5) * R * 0.06, fy + Math.sin(k * TAU / 5) * R * 0.06, R * 0.055, R * 0.055, col, 0, INK, R * 0.012);
     E(fx, fy, R * 0.035, R * 0.035, '#f2c14e');
+  }
+  if (c.kind === 'gems') for (let i = 0; i < 5; i++) {
+    const a = (0.2 + i * 0.6 / 4) * Math.PI, x = hx + Math.cos(a) * R * 0.6, y = cy - R * 0.2 + Math.sin(a) * R * 0.28, s = R * (i === 2 ? 0.13 : 0.085);
+    path(() => { g.moveTo(x - s, y - s * 0.4); g.lineTo(x - s * 0.5, y - s); g.lineTo(x + s * 0.5, y - s); g.lineTo(x + s, y - s * 0.4); g.lineTo(x, y + s); g.closePath(); }, '#bfefff', INK, R * 0.025);
+    line(x - s * 0.5, y - s * 0.4, x, y + s * 0.6, 'rgba(255,255,255,0.9)', R * 0.02);
+  }
+  if (c.kind === 'medal') {
+    const y = cy + R * 0.22;
+    for (const s of [-1, 1]) line(hx + s * R * 0.2, cy - R * 0.02, hx, y, '#c0283e', R * 0.08);
+    E(hx, y, R * 0.17, R * 0.17, radial(hx, y, R * 0.17, '#fff3b0', '#e0a91c'), 0, INK, R * 0.035);
+    path(() => starPath6(hx, y, R * 0.09), null, '#8a5a10', R * 0.03);
+    return;
   }
   if (c.kind === 'studs') for (let i = 0; i < 7; i++) {
     const a = (0.18 + i * 0.64 / 6) * Math.PI;
@@ -633,6 +650,15 @@ function drawCoat(c, x, bodyCy, bw, bh, bpts, R) {
   } else if (c.kind === 'stripes') {
     g.fillStyle = c.color2;
     for (let i = 0; i < 9; i++) g.fillRect(x - bw * 1.5, top + R * 0.12 + i * R * 0.24, bw * 3, R * 0.12);
+  } else if (c.kind === 'tux') {
+    path(() => { g.moveTo(x - bw * 0.42, top); g.lineTo(x + bw * 0.42, top); g.lineTo(x, bodyCy + bh * 0.25); g.closePath(); }, '#fbf6ea', INK, R * 0.035);
+    for (const s of [-1, 1]) path(() => { g.moveTo(x + s * bw * 0.42, top); g.lineTo(x + s * bw * 0.72, bodyCy - bh * 0.5); g.lineTo(x, bodyCy + bh * 0.28); g.closePath(); }, '#3a3244', INK, R * 0.03);
+    for (const yy of [-0.35, -0.1]) E(x, bodyCy + bh * yy, R * 0.035, R * 0.035, INK);
+  } else if (c.kind === 'armor') {
+    for (let i = 0; i < 4; i++) path(() => { const yy = bodyCy - bh * 0.45 + i * bh * 0.27; g.moveTo(x - bw * 1.5, yy); g.quadraticCurveTo(x, yy + bh * 0.16, x + bw * 1.5, yy); }, null, INK, R * 0.03);
+    line(x, top, x, hem + bh, 'rgba(255,255,255,0.65)', R * 0.05);
+    E(x - bw * 0.45, bodyCy - bh * 0.5, bw * 0.14, bh * 0.4, 'rgba(255,255,255,0.6)', 0.4);
+    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) E(x + s * bw * 0.7, bodyCy - bh * 0.3 + i * bh * 0.27, R * 0.035, R * 0.035, '#e3b450', 0, INK, R * 0.015);
   } else if (c.kind === 'puffer') {
     for (let i = 0; i < 6; i++) path(() => { const yy = top + bh * 0.35 + i * bh * 0.32; g.moveTo(x - bw * 1.5, yy); g.quadraticCurveTo(x, yy + bh * 0.12, x + bw * 1.5, yy); }, null, 'rgba(0,0,0,0.22)', R * 0.035);
     E(x - bw * 0.4, bodyCy - bh * 0.5, bw * 0.2, bh * 0.3, 'rgba(255,255,255,0.3)', 0.4);
@@ -699,6 +725,21 @@ function drawHeadGear(c, hx, hy, R, P, fo) {
     shape([[hx - w, by], [hx - w, top, 0], [hx - w * 0.5, by - R * 0.2, 0], [hx, top - R * 0.08, 0], [hx + w * 0.5, by - R * 0.2, 0], [hx + w, top, 0], [hx + w, by]], c.color, R, R * 0.05, () => { g.fillStyle = 'rgba(120,70,0,0.3)'; g.fillRect(hx - w, by - R * 0.1, w * 2, R * 0.1); }, 0.6);
     for (const [dx, col] of [[-0.5, '#c0283e'], [0, '#5b8fd8'], [0.5, '#4f9a8e']]) E(hx + dx * w * 1.6, by - R * 0.1, R * 0.055, R * 0.055, col, 0, INK, R * 0.02);
     for (const dx of [-1, 0, 1]) E(hx + dx * w, (dx ? top : top - R * 0.08), R * 0.05, R * 0.05, '#fff6d0', 0, INK, R * 0.02);
+  } else if (c.kind === 'pirate') {
+    const by = hy - hh * 0.66;
+    shape([[hx - R * 0.95, by - R * 0.12, 0.3], [hx - R * 0.5, by - R * 0.52], [hx, by - R * 0.72], [hx + R * 0.5, by - R * 0.52], [hx + R * 0.95, by - R * 0.12, 0.3], [hx + R * 0.4, by + R * 0.08], [hx, by + R * 0.12], [hx - R * 0.4, by + R * 0.08]], c.color, R, R * 0.05, null, 0.8);
+    path(() => { g.moveTo(hx - R * 0.88, by - R * 0.12); g.quadraticCurveTo(hx, by + R * 0.16, hx + R * 0.88, by - R * 0.12); }, null, c.color2, R * 0.05);
+    for (const s of [-1, 1]) line(hx - s * R * 0.17, by - R * 0.12, hx + s * R * 0.17, by - R * 0.3, '#fbf6ea', R * 0.05);
+    E(hx, by - R * 0.33, R * 0.14, R * 0.13, '#fbf6ea', 0, INK, R * 0.025);
+    for (const s of [-1, 1]) E(hx + s * R * 0.05, by - R * 0.33, R * 0.03, R * 0.035, INK);
+  } else if (c.kind === 'laurel') {
+    const by = hy - hh * 0.62;
+    for (const s of [-1, 1]) for (let i = 0; i < 6; i++) { const a = i / 6; E(hx + s * (R * 0.1 + a * hw * 0.62), by - R * 0.24 + a * a * R * 0.3, R * 0.15, R * 0.075, i % 2 ? c.color : c.color2, s * (-0.7 + a), INK, R * 0.03); }
+  } else if (c.kind === 'astro') {
+    const r = Math.max(hw, hh) * 1.22;
+    E(hx, hy, r, r, 'rgba(170,215,240,0.22)', 0, INK, R * 0.1); E(hx, hy, r, r, null, 0, '#e9edf3', R * 0.055);
+    path(() => g.arc(hx, hy, r * 0.82, Math.PI * 1.08, Math.PI * 1.36), null, 'rgba(255,255,255,0.85)', R * 0.08);
+    line(hx + r * 0.7, hy - r * 0.72, hx + r * 0.88, hy - r * 1.05, INK, R * 0.06); E(hx + r * 0.88, hy - r * 1.08, R * 0.07, R * 0.07, '#e0344e', 0, INK, R * 0.03);
   } else if (c.kind === 'horns') {
     for (const s of [-1, 1]) { const bx = hx + s * hw * 0.42, by = hy - hh * 0.8; shape([[bx - s * R * 0.12, by + R * 0.05], [bx + s * R * 0.1, by + R * 0.03], [bx + s * R * 0.2, by - R * 0.28, 0.6], [bx + s * R * 0.05, by - R * 0.45, 0]], c.color, R, R * 0.04, null, 0.6); }
   } else if (c.kind === 'halo') {
