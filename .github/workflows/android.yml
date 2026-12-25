@@ -48,10 +48,18 @@ jobs:
           # plugin StepCounter: cuenta pasos con la pantalla bloqueada
           MA=$(find android/app/src/main/java -name MainActivity.java)
           PKG=$(sed -n 's/^package \(.*\);/\1/p' "$MA")
-          sed "s/^package .*;/package $PKG;/" native/android/StepCounterPlugin.java > "$(dirname "$MA")/StepCounterPlugin.java"
+          for f in StepCounterPlugin WalkService; do
+            sed "s/^package .*;/package $PKG;/" native/android/$f.java > "$(dirname "$MA")/$f.java"
+          done
           sed -i 's/super.onCreate(savedInstanceState);/registerPlugin(StepCounterPlugin.class);\n        super.onCreate(savedInstanceState);/' "$MA"
           grep -q 'registerPlugin(StepCounterPlugin.class)' "$MA"
-          sed -i 's#</manifest>#    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />\n</manifest>#' android/app/src/main/AndroidManifest.xml
+          MF=android/app/src/main/AndroidManifest.xml
+          for p in ACTIVITY_RECOGNITION FOREGROUND_SERVICE FOREGROUND_SERVICE_HEALTH; do
+            sed -i "s#</manifest>#    <uses-permission android:name=\"android.permission.$p\" />\n</manifest>#" $MF
+          done
+          # servicio que cuenta los pasos con el móvil bloqueado
+          sed -i 's#</application>#    <service android:name=".WalkService" android:exported="false" android:foregroundServiceType="health" />\n    </application>#' $MF
+          grep -q WalkService $MF
           cat "$MA"
 
       - name: Usar keystore fija (permite actualizar sin desinstalar)

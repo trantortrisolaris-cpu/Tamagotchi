@@ -728,6 +728,8 @@ const I18N_ROWS = [
 ["De punta en blanco", "Dressed to the nines", "Tiré à quatre épingles", "In ghingheri", "Nos trinques", "Wie aus dem Ei gepellt"],
 ["Cien días contigo", "A hundred days with you", "Cent jours avec toi", "Cento giorni con te", "Cem dias com você", "Hundert Tage mit dir"],
 ["Leyenda de Pupkin", "Pupkin legend", "Légende de Pupkin", "Leggenda di Pupkin", "Lenda do Pupkin", "Pupkin-Legende"],
+["Paseando con {name}", "Walking with {name}", "En balade avec {name}", "A spasso con {name}", "Passeando com {name}", "Unterwegs mit {name}"],
+["{n} pasos", "{n} steps", "{n} pas", "{n} passi", "{n} passos", "{n} Schritte"],
 ];
 
 const I18N = {};

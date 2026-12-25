@@ -452,13 +452,18 @@ function trainLoop(now) {
 }
 /* ---------------- Podómetro ----------------
    En el APK de Android se usa el contador de pasos por hardware (plugin nativo
-   StepCounter): sigue contando con la pantalla bloqueada o la app cerrada, y al
-   volver se suman los pasos del paseo. En el navegador se usa el acelerómetro,
+   StepCounter y su servicio WalkService): sigue contando con la pantalla bloqueada
+   o la app cerrada, y al volver se suman los pasos del paseo. En el navegador se usa el acelerómetro,
    que solo cuenta con la app abierta. */
 const STEP = { avg: 9.8, last: 0, above: false, sensor: false, wakeLock: null, permAsked: false, native: false };
 const NATIVE_STEPS = !!(window.Capacitor && typeof window.Capacitor.nativePromise === 'function' &&
   (window.Capacitor.PluginHeaders || []).some(h => h.name === 'StepCounter'));
-const stepPlugin = (method) => window.Capacitor.nativePromise('StepCounter', method, {});
+const stepPlugin = (method, args = {}) => window.Capacitor.nativePromise('StepCounter', method, args);
+// arranca el servicio que cuenta con el móvil bloqueado (fresh: paseo nuevo, desde 0)
+const startStepService = fresh => stepPlugin('start', {
+  fresh, title: '🐾 ' + tx('Paseando con {name}', { name: displayName() }), text: tx('{n} pasos'), channel: tx('Pasear'),
+});
+function stopStepService() { if (NATIVE_STEPS) stepPlugin('stop').catch(() => {}); }
 
 function onMotion(e) {
   const a = e.accelerationIncludingGravity;
@@ -504,7 +509,8 @@ function addSteps(n) {
 // lee el total del contador de hardware y suma la diferencia desde la última lectura
 let pollingSteps = false;
 async function pollNativeSteps() {
-  if (!STEP.native || !S || !S.walk || pollingSteps) return;
+  if (STEP.native && !(S && S.walk)) { STEP.native = false; stopStepService(); } // el perro se ha ido o se ha reiniciado
+  if (!STEP.native || pollingSteps) return;
   pollingSteps = true;
   try {
     const r = await stepPlugin('getSteps');
@@ -538,8 +544,8 @@ async function startWalk() {
   STEP.native = false;
   if (NATIVE_STEPS) {
     try {
-      const r = await stepPlugin('start');
-      if (r && r.available && r.granted) { STEP.native = true; if (r.steps >= 0) S.walk.last = r.steps; }
+      const r = await startStepService(true);
+      if (r && r.available && r.granted) { STEP.native = true; S.walk.last = 0; }
       else if (r && r.available) toast(tx('Sin permiso de «Actividad física» solo contará pasos con la pantalla encendida.'), 4000);
     } catch (e) { /* sin plugin */ }
   }
@@ -558,15 +564,15 @@ async function endWalk() {
   if (STEP.wakeLock) { STEP.wakeLock.release().catch(() => {}); STEP.wakeLock = null; }
   await pollNativeSteps();
   const n = S.walk ? S.walk.steps : 0;
-  S.walk = null; STEP.native = false;
+  S.walk = null; STEP.native = false; stopStepService();
   if (n > 0) { happyFor(1500); addAffinity(Math.min(5, n / 200)); toast(tx('Paseo terminado: {n} pasos. ¡Qué bien le ha sentado!', { n })); }
   save(); showPanel('actions'); updateUI();
 }
 // al abrir la app con un paseo a medias, se retoma
 async function resumeWalk() {
-  if (!S || !S.walk || !hasDog()) return;
+  if (!S || !S.walk || !hasDog()) { stopStepService(); return; }
   if (NATIVE_STEPS) {
-    try { const r = await stepPlugin('start'); STEP.native = !!(r && r.available && r.granted); } catch (e) { STEP.native = false; }
+    try { const r = await startStepService(false); STEP.native = !!(r && r.available && r.granted); } catch (e) { STEP.native = false; }
   }
   showPanel('walk'); updateWalkUI();
   pollNativeSteps();
@@ -1396,6 +1402,7 @@ function bind() {
   $('#btnReset').onclick = () => {
     if (!confirm(tx('¿Seguro que quieres empezar de cero? Perderás a tu perro, tus monedas y tus cosas.'))) return;
     if (typeof friendsLeave === 'function') friendsLeave(true);
+    stopStepService(); STEP.native = false;
     localStorage.removeItem(SAVE_KEY); S = null; MG = null;
     $('#menu').classList.add('hidden'); resetStartScreen();
   };

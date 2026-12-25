@@ -149,7 +149,8 @@ diaria es 3000 pasos.
 
 En el **APK de Android** se usa el contador de pasos del propio móvil (plugin nativo `StepCounter`), que
 sigue contando con la **pantalla bloqueada** o la app cerrada: al volver a abrirla se suman los pasos del
-paseo. La primera vez pide el permiso de *Actividad física*. Si lo deniegas, o en el navegador, se usa el
+paseo. Mientras dura el paseo hay una notificación fija con los pasos: es el servicio en primer plano (`WalkService`)
+que Android exige para leer el sensor en segundo plano; se quita al terminar el paseo. La primera vez pide el permiso de *Actividad física*. Si lo deniegas, o en el navegador, se usa el
 acelerómetro y solo cuenta con la app abierta.
 
 ## Descargar el APK
@@ -178,7 +179,7 @@ www/social.js      multijugador: cliente MQTT, quedadas, ¡A por la pelota!, cac
 ```
 
 `native/android/` contiene lo que el workflow añade al proyecto Android generado: el plugin
-`StepCounterPlugin.java`, los iconos de la app (`res/mipmap-*`) y el de las notificaciones (`res/drawable`).
+`StepCounterPlugin.java`, `WalkService.java`, los iconos de la app (`res/mipmap-*`) y el de las notificaciones (`res/drawable`).
 
 Los mestizos tienen id `mix~FORMA~COLOR` (`ensureBreed` en `www/dogs.js` los construye al vuelo).
 Para añadir una raza, crea una entrada en `BREEDS` (`www/dogs.js`) combinando orejas
