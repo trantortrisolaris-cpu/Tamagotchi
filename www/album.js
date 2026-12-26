@@ -151,9 +151,24 @@ async function deletePhoto() {
   $('#photoView').classList.add('hidden');
   await renderAlbum();
 }
+// En el APK se comparte con el plugin nativo SharePhoto: el WebView de Android
+// no tiene navigator.share ni descarga enlaces blob:
+const NATIVE_SHARE = !!(window.Capacitor && typeof window.Capacitor.nativePromise === 'function' &&
+  (window.Capacitor.PluginHeaders || []).some(h => h.name === 'SharePhoto'));
+const blobToBase64 = blob => new Promise((ok, ko) => {
+  const r = new FileReader();
+  r.onload = () => ok(r.result.slice(r.result.indexOf(',') + 1));
+  r.onerror = () => ko(r.error);
+  r.readAsDataURL(blob);
+});
 async function sharePhoto() {
   const p = albumPhotos[viewIdx];
   if (!p) return;
+  if (NATIVE_SHARE) {
+    try { await window.Capacitor.nativePromise('SharePhoto', 'share', { data: await blobToBase64(p.blob), text: p.text }); }
+    catch (e) { toast(tx('No se ha podido compartir la foto.'), 2500); }
+    return;
+  }
   const file = new File([p.blob], `pupkin-${p.ts}.jpg`, { type: 'image/jpeg' });
   try {
     if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Pupkin', text: p.text }); return; }
