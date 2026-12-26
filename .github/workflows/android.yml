@@ -48,11 +48,12 @@ jobs:
           # plugin StepCounter: cuenta pasos con la pantalla bloqueada
           MA=$(find android/app/src/main/java -name MainActivity.java)
           PKG=$(sed -n 's/^package \(.*\);/\1/p' "$MA")
-          for f in StepCounterPlugin WalkService; do
+          for f in StepCounterPlugin WalkService SharePhotoPlugin; do
             sed "s/^package .*;/package $PKG;/" native/android/$f.java > "$(dirname "$MA")/$f.java"
           done
-          sed -i 's/super.onCreate(savedInstanceState);/registerPlugin(StepCounterPlugin.class);\n        super.onCreate(savedInstanceState);/' "$MA"
+          sed -i 's/super.onCreate(savedInstanceState);/registerPlugin(StepCounterPlugin.class);\n        registerPlugin(SharePhotoPlugin.class);\n        super.onCreate(savedInstanceState);/' "$MA"
           grep -q 'registerPlugin(StepCounterPlugin.class)' "$MA"
+          grep -q 'registerPlugin(SharePhotoPlugin.class)' "$MA"
           MF=android/app/src/main/AndroidManifest.xml
           for p in ACTIVITY_RECOGNITION FOREGROUND_SERVICE FOREGROUND_SERVICE_HEALTH; do
             sed -i "s#</manifest>#    <uses-permission android:name=\"android.permission.$p\" />\n</manifest>#" $MF
