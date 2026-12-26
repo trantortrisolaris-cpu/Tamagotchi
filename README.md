@@ -179,7 +179,7 @@ www/social.js      multijugador: cliente MQTT, quedadas, ¡A por la pelota!, cac
 ```
 
 `native/android/` contiene lo que el workflow añade al proyecto Android generado: el plugin
-`StepCounterPlugin.java`, `WalkService.java`, los iconos de la app (`res/mipmap-*`) y el de las notificaciones (`res/drawable`).
+`StepCounterPlugin.java`, `WalkService.java`, `SharePhotoPlugin.java` (compartir fotos del álbum), los iconos de la app (`res/mipmap-*`) y el de las notificaciones (`res/drawable`).
 
 Los mestizos tienen id `mix~FORMA~COLOR` (`ensureBreed` en `www/dogs.js` los construye al vuelo).
 Para añadir una raza, crea una entrada en `BREEDS` (`www/dogs.js`) combinando orejas
