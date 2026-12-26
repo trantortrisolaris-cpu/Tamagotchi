@@ -72,10 +72,11 @@ más felices. **Jugar juntos** abre *¡A por la pelota!*: cada uno mueve a su pe
 el primero que coge la pelota (45 s).
 
 **Cachorros 💕**: si los dos perros son **adultos**, uno **macho** y otro **hembra**, están despiertos, sanos y
-con afinidad 40 o más, uno lo propone y el otro acepta. Nacen de 2 a 4 cachorros **mestizos** (la silueta de una
-raza con el pelaje de la otra) y cada jugador se lleva uno a su **familia** (una camada al día, hasta 4 perros
-más en la familia). Los perros de la familia pasean por el jardín; desde el menú ⚙️ eliges a cuál cuidas, y si
-tu perro se va, otro de la familia toma el relevo.
+con afinidad 40 o más, uno lo propone y el otro acepta. Nacen de 2 a 4 cachorros **híbridos** (un porcentaje al
+azar de cada padre, y a veces idénticos a uno de ellos) y cada jugador se lleva uno a su **familia** (una camada al día, hasta 4 perros
+más en la familia). Los perros de la familia pasean por el jardín y también comen, se cansan, enferman y crecen.
+**Tócalos para controlarlos** (o elígelos en el menú ⚙️): cada uno tiene su nivel, sus trucos y su ropa. Los que no
+controlas se resguardan del mal tiempo y no se van de casa. Si tu perro se va, otro de la familia toma el relevo.
 
 La conexión usa servidores MQTT públicos y gratuitos (EMQX, HiveMQ y shiftr.io, todos a la vez): no hace falta
 cuenta ni servidor propio. Solo se envían el nombre, la raza, el sexo, la fase y el estado del perro, con el código
@@ -181,7 +182,8 @@ www/social.js      multijugador: cliente MQTT, quedadas, ¡A por la pelota!, cac
 `native/android/` contiene lo que el workflow añade al proyecto Android generado: el plugin
 `StepCounterPlugin.java`, `WalkService.java`, `SharePhotoPlugin.java` (compartir fotos del álbum), los iconos de la app (`res/mipmap-*`) y el de las notificaciones (`res/drawable`).
 
-Los mestizos tienen id `mix~FORMA~COLOR` (`ensureBreed` en `www/dogs.js` los construye al vuelo).
+Los híbridos tienen id `hyb~labrador60-husky40~SEMILLA` y los mestizos antiguos `mix~FORMA~COLOR` (`ensureBreed`
+en `www/dogs.js` los construye al vuelo).
 Para añadir una raza, crea una entrada en `BREEDS` (`www/dogs.js`) combinando orejas
 (`erect`, `bat`, `fold`, `rose`, `floppy`, `long`, `fluffy`, `curly`), hocico (`normal`, `long`,
 `short`, `flat`), cola, complexión y marcas.

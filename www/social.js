@@ -150,13 +150,16 @@ function namesList(names) {
 
 function myProfile() {
   return {
-    n: S.name, sp: S.species, sx: S.sex, st: S.stage, lv: S.level, gear: gearFor(), sl: !!S.sleeping,
+    n: S.name, sp: legacyBreed(S.species), h: S.species, sx: S.sex, st: S.stage, lv: S.level, gear: gearFor(), sl: !!S.sleeping,
     en: Math.round(S.energy), af: Math.round(S.affinity), sick: !!S.sick, lit: S.lastLitter || 0, fam: (S.family || []).length,
   };
 }
 function validProfile(d) {
   return d && typeof d.n === 'string' && d.n.length <= 40 && ensureBreed(d.sp) && [1, 2, 3, 4].includes(d.st) && (d.sx === 'm' || d.sx === 'f');
 }
+
+// los híbridos viajan en `h`; en `sp` va lo más parecido, para versiones anteriores
+function realBreed(x) { if (parseHybrid(x.h)) x.sp = x.h; return x; }
 
 function friendsCreate() {
   let c = '';
@@ -235,6 +238,7 @@ function onNetMsg(m) {
   let p = FR.peers.get(m.f);
   if (m.t === 'p') {
     if (!validProfile(d)) return;
+    realBreed(d);
     if (p) { p.P = d; p.lastHeard = Date.now(); return; }
     if (FR.peers.size >= MAX_PEERS) return; // el jardín está lleno
     p = newPeer(m.f, d);
@@ -381,20 +385,38 @@ function friendsTricks() {
 
 /* ---------------- Los otros perros de tu familia ---------------- */
 const FAM_POS = [];
-function famReset() { FAM_POS.length = 0; }
+const famPos = i => FAM_POS[i] || (FAM_POS[i] = { x: 190 + i * 30, tx: 190 + i * 30, next: 0, facing: 0 });
+// al cambiar de perro intercambian el sitio; devuelve dónde estaba el elegido
+function famSwap(i, swap) {
+  const x = famPos(i).x;
+  if (swap) FAM_POS[i] = { x: A.x, tx: A.x, next: performance.now() + 2500, facing: 0 };
+  else FAM_POS.splice(i, 1);
+  return x;
+}
+// qué perro de la familia hay en ese punto del jardín (-1: ninguno, o está más cerca el tuyo)
+function familyAt(x, y) {
+  const now = performance.now();
+  if (together() || MG || y < GROUND - 85 || y > GROUND + 25 || now < A.walkUntil) return -1;
+  if (now - (A.lastPet || -1e4) < 900) return -1; // estás acariciando al tuyo
+  let best = -1, bd = Math.min(32, Math.abs(x - A.x));
+  S.family.forEach((f, i) => { const d = Math.abs(x - famPos(i).x); if (d < bd) { bd = d; best = i; } });
+  return best;
+}
+const famIcon = f => f.sick ? '🤒 ' : f.sleeping ? '' : f.hunger < 25 ? '🍖 ' : f.energy < 15 ? '💤 ' : f.hygiene < 20 ? '🛁 ' : f.happy < 25 ? '😢 ' : '';
 function drawFamily(t, now, dt) {
   if (!S.family || !S.family.length || S.stage === 0) return;
-  const sleepy = S.sleeping;
-  S.family.slice(0, 3).forEach((f, i) => {
-    const p = FAM_POS[i] || (FAM_POS[i] = { x: 190 + i * 36, tx: 190 + i * 36, next: 0, facing: 0 });
+  S.family.forEach((f, i) => {
+    const p = famPos(i), sleepy = f.sleeping;
     if (sleepy) p.tx = BED_X + 40 + i * 26;
-    else if (now > p.next) { p.tx = 150 + Math.random() * 140; p.next = now + 3000 + Math.random() * 5000; }
+    else if (now > p.next) { p.tx = 40 + Math.random() * 250; p.next = now + 3000 + Math.random() * 5000; }
     const dx = p.tx - p.x, mv = Math.abs(dx) > 1;
     if (mv) { p.x += Math.sign(dx) * Math.min(Math.abs(dx), 30 * dt); p.facing = Math.sign(dx); } else p.facing = 0;
     const asleep = sleepy && !mv;
-    g.save(); g.translate(p.x, GROUND + 1); g.scale(0.78, 0.78);
-    drawDog(f.species, Math.max(1, f.stage), 0, 0, { t: t + i * 1.3, facing: p.facing, mood: asleep ? 'sleep' : 'normal', moving: mv, lying: asleep });
-    g.restore();
+    const mood = asleep ? 'sleep' : f.sick ? 'sick' : f.hunger < 25 || f.happy < 25 || f.health < 30 ? 'sad' : 'normal';
+    const gear = gearFor(f.equip);
+    if (asleep) gear.coat = null;
+    const info = drawScaled(0.78, p.x, GROUND + 1, (x, y) => drawDog(f.species, Math.max(1, f.stage), x, y, { t: t + i * 1.3, facing: p.facing, mood, moving: mv, gear, lying: asleep }));
+    nameTag(famIcon(f) + f.name, p.x, info.headY - info.R * 1.55, f.sick);
   });
 }
 
@@ -654,21 +676,21 @@ function onBreedRequest(p) {
   $('#breedAskText').textContent = tx('{peer} y {name} se llevan de maravilla. ¿Quieres que tengan cachorros? Cada uno os llevaréis uno a casa.', { peer: p.P.n, name: displayName() });
   $('#breedAsk').classList.remove('hidden');
 }
-// Cada cachorro sale a papá o a mamá (su raza, tal cual). Después se reparten
+// Cada cachorro es un híbrido con un % al azar de cada padre (hybridOf, en dogs.js). Después se reparten
 // por turnos: el dueño de la mamá elige primero y el del papá, entre los que quedan.
 // El resto se va con familias que los cuidarán muy bien.
 function makeLitter(p) {
   const n = 2 + Math.floor(Math.random() * 3);
   const pups = [];
-  for (let i = 0; i < n; i++) pups.push({ sp: Math.random() < 0.5 ? S.species : p.P.sp, sx: randomSex() });
-  if (S.species !== p.P.sp && pups.every(x => x.sp === pups[0].sp)) pups[n - 1].sp = pups[0].sp === S.species ? p.P.sp : S.species; // que salgan de las dos razas
+  for (let i = 0; i < n; i++) pups.push({ sp: hybridOf(S.species, p.P.sp), sx: randomSex() });
   const first = S.sex === 'f' ? NET.id : p.id; // elige primero la mamá
-  NET.send('litter', { pups, first }, p.id);
+  NET.send('litter', { pups: pups.map(x => ({ sp: legacyBreed(x.sp), h: x.sp, sx: x.sx })), first }, p.id);
   showLitter(pups, first, p);
 }
 function receiveLitter(d, p) {
   if (!d || !Array.isArray(d.pups) || !d.pups.length || d.pups.length > 6) return;
   if (!d.pups.every(x => x && ensureBreed(x.sp) && (x.sx === 'm' || x.sx === 'f'))) return;
+  d.pups.forEach(realBreed);
   if (d.first !== NET.id && d.first !== p.id) { // versión antigua: el cachorro ya venía asignado
     showLitter(d.pups, NET.id, p, Math.min(d.pups.length - 1, d.mine | 0));
     return;
@@ -757,12 +779,12 @@ function adoptPup() {
   const i = myPick();
   if (!name || i === undefined) return;
   const x = LIT.pups[i];
-  const pup = Object.assign(dogFields(x.sp, name, x.sx), { stage: 1, hatch: 1, affinity: 50 });
+  const pup = Object.assign(dogFields(x.sp, name, x.sx), { stage: 1, hatch: 1, affinity: 50, equip: noEquip() });
   S.family.push(pup); bump('litters');
   LIT = null;
   $('#litter').classList.add('hidden');
   save(); updateUI();
-  toast(tx('¡{name} ya es de la familia! Desde el menú ⚙️ puedes elegir a quién cuidar.', { name }), 4000);
+  toast(tx('¡{name} ya es de la familia! Tócalo en el jardín para controlarlo.', { name }), 4000);
 }
 
 /* ---------------- Interfaz ---------------- */

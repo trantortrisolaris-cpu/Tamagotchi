@@ -29,6 +29,7 @@ function newOwner() {
   return {
     v: 2, coins: 60, owned: { pelota: true }, equip: { collar: null, coat: null, head: null }, inv: { galletas: 3 },
     history: [], away: null, lastVisitDay: '', lastVisitTs: 0, streak: 0, stepCoin: 0, family: [], unlocked: {}, games: 0,
+    famLive: 1, // la familia también vive (en partidas anteriores estaba congelada)
     stats: {}, ach: {}, hints: {}, // contadores y logros del jugador: no se pierden aunque cambie el perro
   };
 }
@@ -47,7 +48,8 @@ function dogFields(species, name, sex) {
   };
 }
 // saca los datos del perro activo (para guardarlo en la familia)
-function dogData(s = S) { const o = {}; for (const k of Object.keys(dogFields('labrador', ''))) o[k] = s[k]; return o; }
+function dogData(s = S) { const o = {}; for (const k of Object.keys(dogFields('labrador', ''))) o[k] = s[k]; o.equip = Object.assign(noEquip(), s.equip); return o; }
+const noEquip = () => ({ collar: null, coat: null, head: null });
 const sexIcon = sx => sx === 'f' ? '♀' : '♂';
 const sexWord = sx => sx === 'f' ? tx('hembra') : tx('macho');
 function randomBreed(except) {
@@ -65,7 +67,8 @@ function load() {
       if (s.species && !ensureBreed(s.species)) s.species = null;
       if (s.species && !s.sex) s.sex = randomSex();
       if (!s.lastCare) s.lastCare = s.lastSeen || Date.now();
-      s.family = (s.family || []).filter(f => ensureBreed(f.species));
+      s.family = (s.family || []).filter(f => ensureBreed(f.species))
+        .map(f => Object.assign(dogFields(f.species, f.name, f.sex), { equip: noEquip() }, f, d.famLive ? {} : { lastUpdate: Date.now() }));
       seedStats(s);
       s.tricks = s.tricks || {}; s.trickT = s.trickT || {}; s.unlocked = s.unlocked || {};
       for (const h of s.history) ensureBreed(h.species);
@@ -107,9 +110,9 @@ const careStreak = () => dayNum() - (S.stats.careDay || 0) <= 1 ? S.stats.streak
 const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
 const stageName = () => breedStageName(S.species, S.stage);
 const displayName = () => S.name || stageName();
-function gearFor() {
+function gearFor(eq = S && S.equip) {
   const o = {};
-  for (const slot of ['collar', 'coat', 'head']) { const id = S && S.equip[slot]; if (id && ITEM[id]) o[slot] = ITEM[id].gear; }
+  for (const slot of ['collar', 'coat', 'head']) { const id = eq && eq[slot]; if (id && ITEM[id]) o[slot] = ITEM[id].gear; }
   return o;
 }
 const coatItem = () => S && S.equip.coat ? ITEM[S.equip.coat] : null;
@@ -186,7 +189,7 @@ function stepSim(m, ts, seenAt, live) {
   if (!hasDog() || S.stage === 0) return;
   const night = nightAt(ts);
   const old = S.stage === 4;
-  const wx = wxEffects();
+  const wx = S.resting ? { happy: 1, hygiene: 1, energy: 1, sick: 0, aff: 0 } : wxEffects(); // los que no controlas se resguardan del tiempo
   // juguetes y un jardín decorado hacen que se aburra menos
   const toys = (1 - Math.min(0.36, 0.05 * Math.max(0, toyCount() - 1))) * (1 - Math.min(0.15, 0.025 * decorCount()));
   const feeder = (S.owned.comedero ? 0.75 : 1) * (S.owned.kong ? 0.92 : 1);
@@ -257,6 +260,32 @@ function simulate(mins, endTs, live) {
   if (hasDog()) checkLevel(true);
 }
 
+// Los demás perros de la familia también viven: comen, se cansan, enferman y crecen como
+// el que controlas. Comparten el jardín (y sus cacas). No se van mientras no los controles.
+function asFamilyDog(f, fn) {
+  const real = S, flash = A.flashUntil, parts = A.particles.slice();
+  S = Object.assign({}, real, f, { poops: real.poops, away: null, walk: null, resting: true });
+  try {
+    fn();
+    Object.assign(f, dogData());
+    real.poops = S.poops; real.coins = S.coins;
+  } finally { S = real; A.flashUntil = flash; A.particles = parts; }
+}
+function simFamily(now, seenAt, live) {
+  for (const f of S.family) {
+    const mins = Math.min(MAX_OFFLINE_MIN, (now - f.lastUpdate) / 60000);
+    f.lastUpdate = now;
+    if (!(mins > 0) || f.stage === 0) continue;
+    const wasSick = f.sick, step = mins > 120 ? 5 : 1;
+    asFamilyDog(f, () => {
+      let left = mins, ts = now - mins * 60000;
+      while (left > 0) { const st = Math.min(step, left); ts += st * 60000; stepSim(st, ts, seenAt, live); left -= st; }
+      checkLevel(true);
+    });
+    if (live && f.sick && !wasSick) toast('🤒 ' + tx('{name} se ha puesto malito. ¡Tócalo para cuidarlo!', { name: f.name }), 4000);
+  }
+}
+
 function toAway(s, reason, ts = Date.now()) {
   const hours = 12 + Math.random() * 12;
   s.history = (s.history || []).concat([{ name: s.name, species: s.species, level: s.level, born: s.born, left: ts, reason }]).slice(-12);
@@ -283,6 +312,7 @@ function tick() {
   const offline = mins > 5;
   const before = offline ? { poops: S.poops, sick: S.sick, aff: S.affinity } : null;
   const wasAsleep = S.sleeping;
+  simFamily(now, S.lastSeen, !offline);
   simulate(Math.min(mins, MAX_OFFLINE_MIN), now, !offline);
   if (!offline && hasDog() && S.stage > 0 && wasAsleep !== S.sleeping) {
     if (S.sleeping) {
@@ -1142,15 +1172,18 @@ function showGone() {
 }
 // otro perro de la familia pasa a ser el que cuidas
 function promoteFamily(i) {
-  const d = S.family.splice(i, 1)[0];
+  const d = S.family[i];
   if (!d) return;
-  if (hasDog()) {
-    if (S.walk) { toast(tx('Termina antes el paseo.')); S.family.splice(i, 0, d); return; }
-    S.family.push(dogData());
-  }
-  Object.assign(S, d, { away: null, lastUpdate: Date.now(), lastSeen: Date.now(), lastCare: Date.now() });
-  if (typeof famReset === 'function') famReset();
-  Object.assign(A, { x: 160, targetX: 160, particles: [], scoop: null, bathUntil: 0 });
+  const swap = hasDog();
+  if (swap) {
+    if (S.walk) { toast(tx('Termina antes el paseo.')); return; }
+    if (MG || T.running || FR.pending || FR.breedFrom || LIT) { toast(tx('Termina antes lo que estáis haciendo.')); return; }
+    S.family[i] = dogData();
+  } else S.family.splice(i, 1);
+  // el jardín es de todos: las cacas no cambian al cambiar de perro
+  Object.assign(S, d, { poops: S.poops, away: null, lastUpdate: Date.now(), lastSeen: Date.now(), lastCare: Date.now() });
+  const x = famSwap(i, swap); // cada uno se queda donde estaba
+  Object.assign(A, { x, targetX: x, particles: [], scoop: null, bathUntil: 0, eating: null, trick: null, sadUntil: 0, nextWander: performance.now() + 2500 });
   burst('heart', 5); happyFor(2000);
   save(); showPanel('actions'); updateUI();
   toast(tx('Ahora cuidas a {name}. ¡Mímalo!', { name: S.name }), 3000);
@@ -1329,9 +1362,11 @@ function bind() {
       save(); updateUI();
     } else if (typeof petFriendAt === 'function' && petFriendAt(x, y)) {
       // has acariciado al perro de tu amigo
+    } else if (panel === 'actions' && familyAt(x, y) >= 0) {
+      sfx('bark'); promoteFamily(familyAt(x, y));
     } else if (!S.sleeping && (panel === 'actions' || panel === 'friends')) {
       if (Math.abs(x - A.x) < 45 && y > GROUND - 110) {
-        A.petCount++; bump('pets');
+        A.petCount++; A.lastPet = performance.now(); bump('pets');
         if (madrid().h >= 3 && madrid().h < 5) bump('nightPets');
         if (WX.kind === 'storm') bump('stormPets');
         if (S.petDay !== todayKey()) { S.petDay = todayKey(); S.petAff = 0; }
@@ -1381,12 +1416,12 @@ function bind() {
     let html = '';
     if (hasDog() && S.stage > 0) {
       const next = S.stage < 4 ? '<br>' + tx('Siguiente fase ({stage}) en el nivel {n}', { stage: STAGE_WORDS[S.stage + 1], n: GROW_LEVEL[S.stage + 1] }) : '';
-      html = `<b>${displayName()}</b> (${stageName()})<br>${tx('Nivel')} ${S.level} · ${tx('Edad')}: ${fmtAge()}<br>${tx('Afinidad')}: ${Math.round(S.affinity)} (${affLabel(S.affinity)})<br>` +
+      html = `<b>${displayName()}</b> (${stageName()})<br>${ensureBreed(S.species).hyb ? ensureBreed(S.species).label + '<br>' : ''}${tx('Nivel')} ${S.level} · ${tx('Edad')}: ${fmtAge()}<br>${tx('Afinidad')}: ${Math.round(S.affinity)} (${affLabel(S.affinity)})<br>` +
         `${tx('Pasos hoy')}: ${S.stepsToday} / ${STEP_GOAL} · ${tx('Total')}: ${S.stepsTotal}${next}`;
     } else html = hasDog() ? tx('Aún está dormido en su cesta.') : tx('No hay ningún perro en casa ahora mismo.');
     if (S.family.length) html += '<h3>' + tx('Tu familia') + '</h3><div class="fam">' + S.family.map((f, i) =>
-      `<div class="fam-row"><span><b>${f.name}</b> ${sexIcon(f.sex)}<small>${breedStageName(f.species, f.stage)}</small></span><button data-swap="${i}">${tx('Cuidar')}</button></div>`).join('') +
-      '<small class="fam-note">' + tx('Los demás perros de la familia se quedan tranquilos en casa mientras cuidas a otro.') + '</small></div>';
+      `<div class="fam-row"><span><b>${f.name}</b> ${sexIcon(f.sex)}<small>${breedStageName(f.species, f.stage)} · ${tx('Nv.')} ${f.level}</small>${ensureBreed(f.species).hyb ? `<small>${ensureBreed(f.species).label}</small>` : ''}<small>${f.sick ? '🤒 ' : ''}${f.sleeping ? '💤 ' : ''}🍖 ${Math.round(f.hunger)} · 😊 ${Math.round(f.happy)} · ⚡ ${Math.round(f.energy)} · ❤️ ${Math.round(f.health)}</small></span><button data-swap="${i}">${tx('Cuidar')}</button></div>`).join('') +
+      '<small class="fam-note">' + tx('Toca a un perro en el jardín para controlarlo. Todos comen, se cansan y pueden enfermar: ¡cuídalos a todos!') + '</small></div>';
     if (S.history.length) html += '<h3>' + tx('Perros que vivieron contigo') + '</h3><ul class="hist">' + S.history.slice().reverse().map(h =>
       `<li><b>${h.name || '—'}</b> · ${ensureBreed(h.species) ? ensureBreed(h.species).label : ''} · ${tx('Nv.')} ${h.level} · ${fmtAge(h.born, h.left)}</li>`).join('') + '</ul>';
     $('#menuInfo').innerHTML = html;
