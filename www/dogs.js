@@ -35,6 +35,7 @@ for (const k in BREEDS) BREEDS[k].label = tx(BREEDS[k].label);
 const STAGE_WORDS = ['cachorro', 'cachorro', 'joven', 'adulto', 'abuelito'].map(w => tx(w));
 function breedStageName(id, stage) {
   const P = ensureBreed(id);
+  if (P.hyb) return stage <= 1 ? tx('Cachorro híbrido') + (stage === 0 ? ' ' + tx('(dormido)') : '') : tx('Híbrido {stage}', { stage: STAGE_WORDS[stage] });
   if (P.mix) return stage <= 1 ? tx('Cachorro mestizo') + (stage === 0 ? ' ' + tx('(dormido)') : '') : tx('Mestizo {stage}', { stage: STAGE_WORDS[stage] });
   if (stage <= 1) return tx('Cachorro de {breed}', { breed: P.label }) + (stage === 0 ? ' ' + tx('(dormido)') : '');
   return tx('{breed} {stage}', { breed: P.label, stage: STAGE_WORDS[stage] });
@@ -49,6 +50,8 @@ const COLOR_KEYS = ['base', 'dark', 'light', 'hi', 'inner', 'earColor', 'snout',
 const SHAPE_MARKS = ['ruff', 'topknot', 'curls', 'beard', 'eyebrows', 'wrinkles', 'fluffbody'];
 function ensureBreed(id) {
   if (BREEDS[id]) return BREEDS[id];
+  const hy = parseHybrid(id);
+  if (hy) return (BREEDS[id] = buildHybrid(hy.parts, hy.seed));
   const m = /^mix~(\w+)~(\w+)$/.exec(id || '');
   if (!m || !BREEDS[m[1]] || !BREEDS[m[2]]) return null;
   const A = BREEDS[m[1]], B = BREEDS[m[2]];
@@ -61,12 +64,85 @@ function ensureBreed(id) {
   return P;
 }
 const isPure = id => PURE_IDS.includes(id);
-// raza de un cachorro de los padres a y b
-function mixOf(a, b) {
-  const pick = id => { const P = ensureBreed(id); return P && P.mix ? P.mix[Math.floor(Math.random() * 2)] : id; };
-  const pa = pick(a), pb = pick(b);
-  if (pa === pb) return pa;
-  return Math.random() < 0.5 ? `mix~${pa}~${pb}` : `mix~${pb}~${pa}`;
+
+/* ---------- Híbridos (cruces con % de cada raza) ----------
+   id = 'hyb~labrador60-husky40~SEMILLA': los porcentajes dicen cuánto tiene de cada raza
+   (hasta HYB_MAX, si los padres ya eran cruces) y la semilla decide qué rasgos hereda de
+   cada una, así el mismo id se dibuja igual en todos los móviles. */
+const HYB_MAX = 4;
+function parseHybrid(id) {
+  if (typeof id !== 'string' || id.length > 90 || !id.startsWith('hyb~')) return null;
+  const [, list, seed] = id.split('~');
+  if (!list || !/^\d{1,9}$/.test(seed || '')) return null;
+  const parts = list.split('-').map(s => { const m = /^([a-z]+)(\d{1,2})$/.exec(s); return m && isPure(m[1]) && +m[2] > 0 ? [m[1], +m[2]] : null; });
+  if (parts.length < 2 || parts.length > HYB_MAX || parts.includes(null)) return null;
+  if (new Set(parts.map(p => p[0])).size !== parts.length || parts.reduce((a, p) => a + p[1], 0) !== 100) return null;
+  return { parts, seed: +seed };
+}
+// razas puras de las que viene un perro: [[raza, %], …]
+function breedParts(id) {
+  const hy = parseHybrid(id);
+  if (hy) return hy.parts;
+  const P = ensureBreed(id);
+  return P && P.mix && P.mix[0] !== P.mix[1] ? [[P.mix[0], 50], [P.mix[1], 50]] : [[P && P.mix ? P.mix[0] : id, 100]];
+}
+function blendColors(list) { // [[#rrggbb, peso], …]
+  const c = [1, 3, 5].map(i => Math.round(list.reduce((a, [h, w]) => a + parseInt(h.slice(i, i + 2), 16) * w, 0) / list.reduce((a, [, w]) => a + w, 0)));
+  return '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
+}
+function buildHybrid(parts, seed) {
+  let s = seed >>> 0;
+  const rnd = () => { s = (s + 0x6D2B79F5) >>> 0; let t = Math.imul(s ^ (s >>> 15), s | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const all = parts.map(([id, w]) => [BREEDS[id], w / 100]);
+  // cada rasgo se hereda de una raza, con más probabilidad cuanto mayor es su %
+  const pick = () => { let r = rnd(); for (const [B, w] of all) if ((r -= w) < 0) return B; return all[0][0]; };
+  const P = { label: tx('Híbrido: {mix}', { mix: parts.map(([id, w]) => `${w}% ${BREEDS[id].label}`).join(' · ') }), hyb: parts, line: INK };
+  const take = (B, keys) => { for (const k of keys) if (B[k] !== undefined) P[k] = B[k]; };
+  take(pick(), ['ears', 'earSize', 'earWide', 'inner']);
+  take(pick(), ['muzzle', 'underbite']);
+  take(pick(), ['tail', 'tailFluffy', 'tailTip']);
+  take(pick(), ['body']);
+  take(pick(), ['iris']);
+  P.smooth = pick().smooth;
+  // el tamaño y los colores se mezclan en proporción
+  for (const [k, def] of [['size', 1], ['headW', 1.03], ['headH', 0.95], ['eyeScale', 1]]) P[k] = all.reduce((a, [B, w]) => a + (B[k] || def) * w, 0);
+  for (const [k, def] of [['base', 'base'], ['dark', 'dark'], ['light', 'light'], ['earColor', 'base'], ['snout', 'light'], ['tailColor', 'base']]) P[k] = blendColors(all.map(([B, w]) => [B[k] || B[def], w]));
+  // las manchas salen de una raza, y a veces se suma alguna de las otras
+  const C = pick();
+  take(C, ['hi', 'mask', 'patch', 'spot', 'earSpots', 'tan', 'paws', 'blazeColor', 'ruff', 'bow', 'collar']);
+  const marks = new Set((C.marks || []).filter(m => !SHAPE_MARKS.includes(m)));
+  for (const [B, w] of all) for (const m of B.marks || []) {
+    if (!(SHAPE_MARKS.includes(m) || ['chest', 'blaze', 'saddle', 'spots'].includes(m)) || rnd() >= w) continue;
+    marks.add(m);
+    if (m === 'spots' && !P.spot) P.spot = B.spot;
+  }
+  P.marks = [...marks];
+  if (P.marks.includes('topknot') && !P.patch) P.patch = P.base;
+  return P;
+}
+// Cachorro de los padres a y b: x % del padre y 100-x % de la madre, con x al azar.
+// A veces sale idéntico a uno de los dos.
+const TWIN_CHANCE = 0.12;
+function hybridOf(a, b) {
+  if (a === b) return a;
+  const r = Math.random();
+  if (r < TWIN_CHANCE) return a;
+  if (r < TWIN_CHANCE * 2) return b;
+  const x = 10 + Math.floor(Math.random() * 81), sum = {};
+  for (const [id, w] of breedParts(a)) sum[id] = (sum[id] || 0) + w * x / 100;
+  for (const [id, w] of breedParts(b)) sum[id] = (sum[id] || 0) + w * (100 - x) / 100;
+  const top = Object.entries(sum).sort((p, q) => q[1] - p[1]).slice(0, HYB_MAX);
+  const total = top.reduce((t, p) => t + p[1], 0);
+  const parts = top.map(([id, w]) => [id, Math.round(w / total * 100)]).filter(p => p[1] > 0);
+  parts[0][1] += 100 - parts.reduce((t, p) => t + p[1], 0); // que sumen 100
+  if (parts.length < 2) return parts[0][0];
+  return `hyb~${parts.map(p => p.join('')).join('-')}~${Math.floor(Math.random() * 1e9)}`;
+}
+// lo más parecido que entienden las versiones anteriores de la app (para las quedadas)
+function legacyBreed(id) {
+  const hy = parseHybrid(id);
+  if (!hy) return id;
+  return hy.parts[0][1] >= 85 ? hy.parts[0][0] : `mix~${hy.parts[0][0]}~${hy.parts[1][0]}`;
 }
 
 /* ---------- Primitivas (usan el contexto global g) ---------- */
